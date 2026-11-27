@@ -53,6 +53,14 @@ export const NAV_SECTIONS: readonly NavSection[] = [
     description: 'Sectores, mesas, comandas y sincronización offline (Módulo 3).',
   },
   {
+    section: 'reservas',
+    label: 'Reservas',
+    href: '#/reservas',
+    roles: ['admin', 'waiter', 'cashier'],
+    status: 'available',
+    description: 'Libro de reservas: creación, edición, cancelación y conversión a comanda (Módulo 7).',
+  },
+  {
     section: 'cocina',
     label: 'Cocina (KDS)',
     href: '#/kds',

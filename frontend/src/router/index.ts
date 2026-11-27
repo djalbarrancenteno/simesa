@@ -20,6 +20,7 @@ import { renderKds } from '../views/kds';
 import { renderCaja } from '../views/caja';
 import { renderAreasPreparacion } from '../views/areas-preparacion';
 import { renderReportes } from '../views/reportes';
+import { renderReservas } from '../views/reservas';
 import { renderConfiguracion } from '../views/configuracion';
 import { buildShell } from '../views/shell';
 import { updateNetworkIndicators } from '../ui/dom';
@@ -82,6 +83,7 @@ const routes: Record<string, RouteDef> = {
     render: (content, params) => renderCaja(content, params),
   },
   reportes: { section: 'reportes', roles: ['admin'], render: (content) => renderReportes(content) },
+  reservas: { section: 'reservas', roles: ['admin', 'waiter', 'cashier'], render: (content) => renderReservas(content) },
   configuracion: { section: 'configuracion', roles: ['admin'], render: (content) => renderConfiguracion(content) },
 };
 

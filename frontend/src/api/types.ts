@@ -958,3 +958,59 @@ export interface ExportFileDto {
   filename: string;
   contentType: string;
 }
+
+/* --------------------- Módulo 7: Reservas Formales --------------------- */
+
+/** Estado del ciclo de vida de una reserva formal (código serializado, en inglés mayúsculas). */
+export type ReservationStatus = 'ACTIVE' | 'FULFILLED' | 'CANCELLED';
+
+/** Estados válidos del ciclo de vida de una reserva (ReservationStatus.java). */
+export const RESERVATION_STATUSES: readonly ReservationStatus[] = ['ACTIVE', 'FULFILLED', 'CANCELLED'];
+
+/** Reserva formal (ReservationResponse.java). Fechas ISO-8601 con zona (OffsetDateTime). */
+export interface ReservationDto {
+  id: number;
+  tableId: number | null;
+  /** Resuelto por el servidor desde la mesa asociada (solo lectura). */
+  tableNumberIdentifier: string | null;
+  clientName: string;
+  clientPhone: string | null;
+  /** ISO-8601 con zona; el backend valida que sea futura (RN-R1). */
+  reservationTime: string;
+  status: ReservationStatus;
+  /** Etiqueta en español («Activa»/«Cumplida»/«Cancelada»); solo lectura. */
+  statusLabel: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** Cuerpo de POST/PUT /api/reservations (ReservationRequest.java). */
+export interface ReservationRequest {
+  tableId: number;
+  /** ≤150 caracteres. */
+  clientName: string;
+  /** Opcional, ≤30 caracteres. */
+  clientPhone?: string;
+  /** ISO-8601 con zona (UTC recomendado); debe ser futura (RN-R1). */
+  reservationTime: string;
+}
+
+/** Cuerpo de POST /api/reservations/{id}/convert (ConvertReservationRequest.java). */
+export interface ConvertReservationRequest {
+  /** UUID v4: clave de idempotencia de comandas M3. */
+  clientUuid: string;
+  /** ≥1. */
+  dinersCount: number;
+  /** Opcional: por defecto el backend usa el clientName de la reserva. */
+  clientName?: string;
+  /** Opcional, ≤30 caracteres. */
+  clientTaxId?: string;
+}
+
+/** Filtros combinables (AND) de GET /api/reservations. Fechas ISO AAAA-MM-DD inclusivas en UTC. */
+export interface ReservationFilters {
+  status?: ReservationStatus;
+  tableId?: number;
+  from?: string;
+  to?: string;
+}

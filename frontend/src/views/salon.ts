@@ -1,12 +1,14 @@
 import { errorMessage, isOffline } from '../api/http';
 import { createSector, deleteSector, listSectors, updateSector } from '../api/sectors';
+import { listReservations } from '../api/reservations';
 import { createTable, listTables, patchTableStatus } from '../api/tables';
 import { TABLE_STATUSES } from '../api/types';
-import type { SectorDto, TableDto, TableRequest, TableStatus } from '../api/types';
+import type { ReservationDto, SectorDto, TableDto, TableRequest, TableStatus } from '../api/types';
 import { getCurrentUser } from '../auth/session';
 import { getAll, listPendingSyncOrders, markSynced, upsertRecord } from '../db';
 import type { DiningTableRecord, SectorRecord } from '../db';
 import { flushSyncQueue } from '../sync/orders';
+import { openReservationConvertDialog } from './reservas';
 import { confirmDialog, openDialog } from '../ui/dialog';
 import { el, noticeBanner, renderError, renderLoading, selectField, textField, toast } from '../ui/dom';
 import { mountReadyNotifications } from './kdsNotifications';
@@ -30,6 +32,9 @@ export async function renderSalon(content: HTMLElement): Promise<void> {
   const user = getCurrentUser();
   const isAdmin = user?.role === 'admin';
   const canPatchStatus = user?.role === 'admin' || user?.role === 'waiter';
+
+  /** Reservas ACTIVE por mesa (Módulo 7): alimenta el botón "Sentar reserva" del salón. */
+  const activeReservations = new Map<number, ReservationDto>();
 
   let sectorsCache: SectorDto[] = [];
   let currentSectorFilter = '';
@@ -254,6 +259,19 @@ export async function renderSalon(content: HTMLElement): Promise<void> {
         }).catch(() => undefined);
       }
       void markSynced('tables').catch(() => undefined);
+      // Módulo 7: si hay mesas RESERVED, se resuelven sus reservas ACTIVE para
+      // el botón "Sentar reserva". Un fallo de M7 no rompe el salón.
+      activeReservations.clear();
+      if (tables.some((t) => t.status === 'RESERVED')) {
+        try {
+          const actives = await listReservations({ status: 'ACTIVE' });
+          for (const r of actives) {
+            if (r.tableId !== null) activeReservations.set(r.tableId, r);
+          }
+        } catch {
+          /* M7 no disponible: el salón sigue funcionando. */
+        }
+      }
       renderTables(tables);
     } catch (error) {
       if (isOffline(error)) {
@@ -300,7 +318,7 @@ export async function renderSalon(content: HTMLElement): Promise<void> {
       tablesRegion.appendChild(el('p', { class: 'state-text', text: 'No hay mesas que coincidan con el filtro.' }));
       return;
     }
-    const titles = ['Mesa', 'Sector', 'Capacidad', 'Estado', 'Comanda'];
+    const titles = ['Mesa', 'Sector', 'Capacidad', 'Estado', 'Comanda', 'Reserva'];
     if (canPatchStatus) titles.push('Cambiar estado');
     const table = el('table', { class: 'table' });
     const head = el('tr');
@@ -332,6 +350,27 @@ export async function renderSalon(content: HTMLElement): Promise<void> {
     });
     comandaCell.appendChild(openBtn);
     tr.appendChild(comandaCell);
+    // Módulo 7: columna Reserva. Solo en mesas RESERVED hay acción de reserva.
+    const reservaCell = el('td', { class: 'cell-actions' });
+    if (t.status === 'RESERVED') {
+      const reservation = activeReservations.get(t.id);
+      const reserveBtn = el('button', {
+        class: 'btn btn-sm btn-ghost',
+        type: 'button',
+        text: reservation !== undefined ? 'Sentar reserva' : 'Ver reservas',
+      });
+      reserveBtn.addEventListener('click', () => {
+        if (reservation !== undefined) {
+          openReservationConvertDialog(reservation, () => { void loadTables(); });
+        } else {
+          window.location.hash = '#/reservas';
+        }
+      });
+      reservaCell.appendChild(reserveBtn);
+      tr.appendChild(reservaCell);
+    } else {
+      tr.appendChild(el('td', { text: '' }));
+    }
     if (canPatchStatus) {
       const statusCell = el('td');
       const select = el('select', { class: 'input', 'aria-label': `Estado de la mesa ${t.numberIdentifier}` });

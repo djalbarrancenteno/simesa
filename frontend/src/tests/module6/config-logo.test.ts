@@ -28,11 +28,25 @@ async function expectApiError<T>(promise: Promise<T>): Promise<ApiError> {
   throw new Error('Se esperaba un rechazo de la API');
 }
 
-/** PNG mínimo (firma + inicio de IHDR); al backend solo le importan extensión y tamaño. */
+/**
+ * PNG mínimo (firma + inicio de IHDR). Tras el hardening H-03 (Fase 7.1 §5.2)
+ * el backend valida el formato por MAGIC BYTES del contenido: el nombre del
+ * archivo y el Content-Type del multipart son irrelevantes.
+ */
 function tinyImageBytes(): Uint8Array<ArrayBuffer> {
   return new Uint8Array([
     0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
   ]);
+}
+
+/** JPEG mínimo (firma FF D8 FF); el Content-Type servido deriva de estos magic bytes (H-03). */
+function jpegImageBytes(): Uint8Array<ArrayBuffer> {
+  return new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46]);
+}
+
+/** Contenido que NO corresponde a PNG/JPG/WEBP: el backend H-03 lo rechaza por magic bytes. */
+function invalidImageBytes(): Uint8Array<ArrayBuffer> {
+  return new Uint8Array(Array.from('<svg xmlns="http://www.w3.org/2000/svg"></svg>', (c) => c.charCodeAt(0)));
 }
 
 let original: SystemConfigDto | null = null;
@@ -91,20 +105,23 @@ describe('Módulo 6 - RF-30/RF-31: Parametrización y logotipo (system-config)',
     expect(logo.blob.size).toBe(tinyImageBytes().length);
   }, 30_000);
 
-  it('admin: subida JPG actualiza el logo y el Content-Type pasa a image/jpeg', async () => {
+  it('admin: subida JPG (magic bytes FF D8 FF) actualiza el logo y el Content-Type pasa a image/jpeg', async () => {
     await login('admin', 'admin123');
-    await uploadLogo(new Blob([tinyImageBytes()], { type: 'image/jpeg' }), `logo-${suffix()}.jpg`);
+    // H-03: el formato lo decide el contenido; los magic bytes JPEG determinan image/jpeg.
+    await uploadLogo(new Blob([jpegImageBytes()], { type: 'image/jpeg' }), `logo-${suffix()}.jpg`);
     const logo = await getLogoBlob();
     expect(logo.contentType).toBe('image/jpeg');
   }, 30_000);
 
-  it('extensión inválida: 400 "El logotipo debe ser un archivo PNG o JPG"', async () => {
+  it('contenido inválido por magic bytes: 400 "El archivo debe ser una imagen PNG, JPG o WEBP válida"', async () => {
     await login('admin', 'admin123');
+    // H-03: el contenido manda sobre el nombre; un SVG rechazado aunque la
+    // extensión sea .svg es solo un caso particular: lo decisivo son los bytes.
     const error = await expectApiError(
-      uploadLogo(new Blob([tinyImageBytes()], { type: 'image/svg+xml' }), `logo-${suffix()}.svg`),
+      uploadLogo(new Blob([invalidImageBytes()], { type: 'image/svg+xml' }), `logo-${suffix()}.svg`),
     );
     expect(error.status).toBe(400);
-    expect(error.message).toBe('El logotipo debe ser un archivo PNG o JPG');
+    expect(error.message).toBe('El archivo debe ser una imagen PNG, JPG o WEBP válida');
   }, 30_000);
 
   it('cajero: POST /logo se rechaza con 403 (solo admin)', async () => {
