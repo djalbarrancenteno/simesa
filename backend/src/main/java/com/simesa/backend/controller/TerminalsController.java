@@ -25,7 +25,7 @@ public class TerminalsController {
 
     /**
      * LISTAR TERMINALES - Roles: admin, waiter, kitchen, cashier (CH-M01-04 RBAC).
-     * @PreAuthorize("hasRole('admin') or hasRole('waiter') or hasRole('kitchen') or hasRole('cashier')")
+     * @PreAuthorize("hasAuthority('ROLE_admin') or hasAuthority('ROLE_waiter') or hasAuthority('ROLE_kitchen') or hasAuthority('ROLE_cashier')")
      */
     @GetMapping
     @PreAuthorize("hasAuthority('ROLE_admin') or hasAuthority('ROLE_waiter') or hasAuthority('ROLE_kitchen') or hasAuthority('ROLE_cashier')")
@@ -36,7 +36,7 @@ public class TerminalsController {
     /**
      * REGISTRAR NUEVO TERMINAL - Solo ROLE_ADMIN (CH-M01-04 RBAC).
      * CH-M01-06: código único, área válida, autorizado = false por defecto.
-     * @PreAuthorize("hasRole('admin')")
+     * @PreAuthorize("hasAuthority('ROLE_admin')")
      */
     @PostMapping
     @PreAuthorize("hasAuthority('ROLE_admin')")
@@ -46,7 +46,7 @@ public class TerminalsController {
 
     /**
      * ACTUALIZAR TERMINAL - Solo ROLE_ADMIN (CH-M01-04 RBAC).
-     * @PreAuthorize("hasRole('admin')")
+     * @PreAuthorize("hasAuthority('ROLE_admin')")
      */
     @PutMapping("/{id}")
     @PreAuthorize("hasAuthority('ROLE_admin')")
@@ -58,7 +58,7 @@ public class TerminalsController {
     /**
      * AUTORIZAR/DA DE BAJA TERMINAL - Solo ROLE_ADMIN (CH-M01-04 RBAC).
      * CH-M01-06: controlar estado isAuthorized via AuthorizationRequest.
-     * @PreAuthorize("hasRole('admin')")
+     * @PreAuthorize("hasAuthority('ROLE_admin')")
      */
     @PostMapping("/{id}/authorize")
     @PreAuthorize("hasAuthority('ROLE_admin')")

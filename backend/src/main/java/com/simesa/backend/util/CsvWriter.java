@@ -5,6 +5,7 @@ import java.io.IOException;
 import java.io.OutputStreamWriter;
 import java.io.UncheckedIOException;
 import java.io.Writer;
+import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 
@@ -15,6 +16,15 @@ import java.util.List;
  * comilla se escapa como {@code ""}). Decimales con punto: el servicio ya mapea los
  * montos a texto con la escala correspondiente. Sin dependencias externas (AGENTS.md,
  * regla 100% offline/LAN).
+ * <p>
+ * <b>Neutralización de inyección de fórmulas (CWE-1236 / OWASP CSV Injection):</b>
+ * decisión del supervisor ratificada el 27-11-2026 (hallazgo H-01 de @security,
+ * {@code MODULO6_BACKEND_SPEC.md §11.11}). Toda celda de <b>texto</b> cuyo primer
+ * carácter sea {@code =}, {@code +}, {@code -}, {@code @} o tabulación se prefija con
+ * un apóstrofo ({@code '}) antes del escape RFC 4180, para que Excel/LibreOffice no la
+ * interprete como fórmula al reimportar el archivo de auditoría. Las celdas
+ * <b>numéricas</b> no se tocan: un valor que parsea como número (p. ej. un negativo
+ * legítimo {@code -100.00}) se mantiene numérico.
  */
 public final class CsvWriter {
 
@@ -37,7 +47,7 @@ public final class CsvWriter {
                     if (column > 0) {
                         writer.write(',');
                     }
-                    writer.write(escape(row.get(column)));
+                    writer.write(escape(neutralizeFormula(row.get(column))));
                 }
                 writer.write(CRLF);
             }
@@ -45,6 +55,33 @@ public final class CsvWriter {
             throw new UncheckedIOException("No se pudo generar el archivo CSV", e);
         }
         return out.toByteArray();
+    }
+
+    /**
+     * Prefija con apóstrofo las celdas de texto que Excel/LibreOffice podrían interpretar
+     * como fórmula (CWE-1236). Las numéricas (p. ej. {@code -100.00}) se mantienen intactas.
+     */
+    private static String neutralizeFormula(String field) {
+        String value = field == null ? "" : field;
+        if (value.isEmpty()) {
+            return value;
+        }
+        char first = value.charAt(0);
+        boolean risky = first == '=' || first == '+' || first == '-' || first == '@' || first == '\t';
+        if (!risky || isNumeric(value)) {
+            return value;
+        }
+        return "'" + value;
+    }
+
+    /** {@code true} si el valor parsea como número decimal (se deja numérico, sin prefijo). */
+    private static boolean isNumeric(String value) {
+        try {
+            new BigDecimal(value);
+            return true;
+        } catch (NumberFormatException e) {
+            return false;
+        }
     }
 
     /** RFC 4180: entrecomilla el campo si contiene coma, comilla, CR o LF; {@code ""} para nulos. */

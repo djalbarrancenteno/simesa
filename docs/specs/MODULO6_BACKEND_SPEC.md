@@ -385,6 +385,9 @@ Controlador `ExportController`, servicio `ExportService`.
 | EXP-12 | `from > to` | 400 `"El rango de fechas no es válido"` |
 | EXP-13 | Filtros por dataset | `userId`/`cashShiftId` filtran ventas y anulaciones; compras ignora esos filtros (§11.7) |
 | EXP-14 | Content-Types | `text/csv;charset=UTF-8` y OOXML de §4.4 |
+| EXP-15 | CSV con cliente `=HYPERLINK("x","y")` | Celda prefijada con apóstrofo y entrecomillada RFC 4180 (§11.11) |
+| EXP-16 | Motivo que inicia con `@` o `-` | Celda prefijada con apóstrofo (§11.11) |
+| EXP-17 | Valores normales sin prefijo | Texto sin `-` inicial y celdas numéricas intactas (regresión EXP-01/EXP-02) |
 ### 9.3 `SystemConfigServiceTest` (adición de logo)
 
 | # | Caso | Resultado esperado |
@@ -451,6 +454,7 @@ Controlador `ExportController`, servicio `ExportService`.
 8. **Orden cronológico ASC en exportaciones** (auditoría: lectura natural) y `openedAt` ASC en el balance; los listados interactivos de M5 mantienen su orden DESC congelado.
 9. **`AccionInventario` como código inglés** (`REINTEGRATE`/`WASTE`): regla de jerarquía del proyecto (códigos en datos, etiquetas para presentación). El frontend puede traducir al mostrar.
 10. **Fila única `system_config` y `PUT` de M5 intactos:** cerrar CH-M06-01/02 en backend = CRUD existente + logo; el checklist no se marca hasta la Fase 6.2 (UI).
+11. **Neutralización de inyección de fórmulas CSV (CWE-1236) — hallazgo H-01 de @security, ratificado por @supervisor 27-11-2026:** toda celda de **texto** de los CSV exportados cuyo primer carácter sea `=`, `+`, `-`, `@` o tabulación se prefija con un apóstrofo (`'`) antes del escape RFC 4180, para que Excel/LibreOffice no la interprete como fórmula al reimportar el archivo de auditoría. Aplica a los campos de texto provenientes de datos de usuario (`Cliente`, `RifCliente`, `Motivo`, `Cajero`, `Proveedor`, `RegistradoPor`) de los datasets `ventas`, `compras` y `anulaciones`. Las celdas **numéricas** (Subtotal, IVA, IGTF, Total, TasaCambio) no se tocan: un valor que parsea como número (p. ej. un negativo legítimo como `-100.00`) se mantiene numérico; los negativos de reportes (`differenceLcu`) viven en JSON, no en CSV. Los tests EXP-15..17 (§9.2) cubren la regla.
 
 ---
 
@@ -458,6 +462,7 @@ Controlador `ExportController`, servicio `ExportService`.
 
 1. **Literal docx de RF-30..RF-33:** esta fase usa las distilaciones aprobadas (`plan_desarrollo.md`, `checklist.md`, diccionario §6). No se re-extrajo el IEEE para M6 (ahorro de cuota). Si la Fase 6.2 detecta un requisito literal no cubierto (p. ej. formatos de reporte específicos), reportarlo a `@supervisor` para arbitraje antes de implementar.
 2. Ningún otro conflicto con módulos cerrados: M6 es de solo lectura sobre M5 y no toca contratos existentes.
+3. **Pendiente para Fase 6.2 (hardening opcional del logotipo — hallazgo H-03 de @security, decisión del @supervisor: diferido):** añadir validación de magic number del PNG/JPG en `POST /api/system-config/logo` y la cabecera `X-Content-Type-Options: nosniff` en `GET /api/system-config/logo`. Riesgo residual aceptado bajo: el upload es exclusivo del administrador y la descarga fuerza `Content-Type` de imagen; se implementa en la Fase 6.2 junto con la pantalla de configuración.
 
 ---
 

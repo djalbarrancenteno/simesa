@@ -390,4 +390,60 @@ class ExportServiceTest {
         assertEquals("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                 exportService.export("sales", "xlsx", null, null, null, null).contentType());
     }
-}
+
+    // ------------------------------------------------------------------
+    // EXP-15..EXP-17: neutralización de inyección de fórmulas CSV (CWE-1236, §11.11)
+    // ------------------------------------------------------------------
+
+    @Test
+    @DisplayName("EXP-15: cliente =HYPERLINK(...) se prefija con apóstrofo y queda entrecomillado")
+    void testExp15FormulaInjectionNeutralized() {
+        Invoice injected = invoice(1, 5, 1, "2026-11-10T09:00:00Z", "730.00", "=HYPERLINK(\"x\",\"y\")");
+        when(invoiceRepository.findAllByOrderByEmissionDateDescIdDesc()).thenReturn(List.of(injected));
+        when(voidInvoiceRepository.findByInvoiceIdIn(anyList())).thenReturn(List.of());
+
+        String text = decodeCsv(exportService.export("sales", "csv", null, null, null, null).content());
+
+        // Celda neutralizada ('=…) y entrecomillada con escape RFC 4180 de las comillas.
+        assertTrue(text.contains("\"'=HYPERLINK(\"\"x\"\",\"\"y\"\")\""));
+        assertFalse(text.contains(",=HYPERLINK"));
+    }
+
+    @Test
+    @DisplayName("EXP-16: motivo que inicia con @ o - se prefija con apóstrofo")
+    void testExp16AtAndDashReasonsNeutralized() {
+        Invoice voided = invoice(1, 5, 1, "2026-11-10T09:00:00Z", "116.00", "Ana");
+        VoidInvoice atNote = note(1, voided, 9, "2026-11-11T12:00:00Z",
+                InventoryAction.REINTEGRATE, "ANU-000001");
+        atNote.setReason("@riesgo detectado");
+        Invoice voided2 = invoice(2, 5, 1, "2026-11-12T09:00:00Z", "730.00", "Ana");
+        VoidInvoice dashNote = note(2, voided2, 9, "2026-11-13T12:00:00Z",
+                InventoryAction.WASTE, "ANU-000002");
+        dashNote.setReason("-devolución total");
+        when(voidInvoiceRepository.findAll()).thenReturn(List.of(atNote, dashNote));
+
+        String text = decodeCsv(exportService.export("voids", "csv", null, null, null, null).content());
+
+        assertTrue(text.contains(",'@riesgo detectado,"));
+        assertTrue(text.contains(",'-devolución total,"));
+        assertFalse(text.contains(",@riesgo"));
+        assertFalse(text.contains(",-devolución"));
+    }
+
+    @Test
+    @DisplayName("EXP-17: valores normales y numéricos sin prefijo (regresión EXP-01/EXP-02)")
+    void testExp17NormalValuesUntouched() {
+        Invoice normal = invoice(1, 5, 1, "2026-11-10T09:00:00Z", "730.00", "Ana");
+        Invoice quoted = invoice(2, 5, 1, "2026-11-11T09:00:00Z", "730.00", "María, \"Ana\"");
+        when(invoiceRepository.findAllByOrderByEmissionDateDescIdDesc()).thenReturn(List.of(normal, quoted));
+        when(voidInvoiceRepository.findByInvoiceIdIn(anyList())).thenReturn(List.of());
+
+        String text = decodeCsv(exportService.export("sales", "csv", null, null, null, null).content());
+
+        assertTrue(text.contains(",Ana,"));
+        assertFalse(text.contains(",'Ana"));
+        assertTrue(text.contains(",620.00,"));
+        assertFalse(text.contains(",'620.00"));
+        // Regresión EXP-02: el entrecomillado RFC 4180 de campos con coma/comillas no cambia.
+        assertTrue(text.contains("\"María, \"\"Ana\"\"\""));
+    }}

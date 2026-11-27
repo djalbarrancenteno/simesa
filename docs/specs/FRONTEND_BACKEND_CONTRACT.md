@@ -222,6 +222,7 @@ Antes de dar por terminado cualquier módulo o hacer commit:
 6. **El logo se sube por `POST /api/system-config/logo`** (multipart, part `file`, PNG/JPG ≤ 2 MB) y se referencia SIEMPRE como `logoPath = "/api/system-config/logo"`; nunca guardar ni enviar otra ruta.
 7. **Errores uniformes** `{ "error": "mensaje en español" }`: mostrar el mensaje tal cual.
 8. **Los totales del backend (RN-02/RN-03/RN-07) son la única verdad:** `totals`, `summary`, `sales`, `voids`, `paymentsByMethod` y `purchases` llegan calculados; **no recalcular** en el cliente.
+9. **El CSV neutraliza la inyección de fórmulas (CWE-1236):** las celdas de texto que inician con `=`, `+`, `-`, `@` o tabulación llegan con un apóstrofo prefijado (§11.11 del spec M6): al reimportar, **no tratar dichas celdas como fórmulas** ni quitar el apóstrofo.
 
 ### 9.3 Prohibiciones
 

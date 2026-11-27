@@ -55,7 +55,7 @@ public class SecurityConfig {
                         // Contrato: login público (CH-M01-03)
                         .requestMatchers(HttpMethod.POST, "/api/auth/login").permitAll()
                         // Contrato: gestión de usuarios y terminales solo admin (CH-M01-04).
-                        // Spring hasRole("admin") checks for authority "ROLE_admin" (convention unificada).
+                        // Spring hasAuthority("ROLE_admin") checks for the "ROLE_admin" authority (convención unificada).
                         .requestMatchers("/api/users/**", "/api/terminals/**").hasAuthority("ROLE_admin")
                         // Contrato: el resto de la API requiere autenticación
                         .requestMatchers("/api/**").authenticated()

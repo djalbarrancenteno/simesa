@@ -25,7 +25,7 @@ public class UsersController {
 
     /**
      * LISTAR USUARIOS - Solo ROLE_ADMIN (CH-M01-04 RBAC).
-     * @PreAuthorize("hasRole('admin')")
+     * @PreAuthorize("hasAuthority('ROLE_admin')")
      */
     @GetMapping
     @PreAuthorize("hasAuthority('ROLE_admin')")
@@ -35,7 +35,7 @@ public class UsersController {
 
     /**
      * CREAR USUARIO - Solo ROLE_ADMIN (CH-M01-04 RBAC).
-     * @PreAuthorize("hasRole('admin')")
+     * @PreAuthorize("hasAuthority('ROLE_admin')")
      */
     @PostMapping
     @PreAuthorize("hasAuthority('ROLE_admin')")
@@ -45,7 +45,7 @@ public class UsersController {
 
     /**
      * ACTUALIZAR USUARIO - Solo ROLE_ADMIN (CH-M01-04 RBAC).
-     * @PreAuthorize("hasRole('admin')")
+     * @PreAuthorize("hasAuthority('ROLE_admin')")
      */
     @PutMapping("/{id}")
     @PreAuthorize("hasAuthority('ROLE_admin')")
