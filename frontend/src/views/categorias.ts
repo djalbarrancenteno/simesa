@@ -1,8 +1,8 @@
-import { errorMessage, isOffline } from '../api/http';
-import { listCategories, createCategory, updateCategory, activateCategory, deactivateCategory } from '../api/categories';
+import { errorMessage } from '../api/http';
+import { listCategories, activateCategory, deactivateCategory } from '../api/categories';
 import { el, renderEmpty, renderError, renderLoading, toast } from '../ui/dom';
 import { upsertRecord, getAll, markSynced } from '../db/index';
-import type { CategoryDto, CreateCategoryRequest, UpdateCategoryRequest } from '../api/types';
+import type { CategoryDto } from '../api/types';
 import type { CategoryRecord } from '../db/index';
 
 /** Gestión de categorías del menú — CH-M02-01 (Must Have, RF-06). */
@@ -29,14 +29,14 @@ export async function renderCategorias(content: HTMLElement): Promise<void> {
       .then((categories) => {
         // Sincronizar con IndexedDB
         for (const cat of categories) {
-          upsertRecord<CategoryRecord>('categories', {
+          upsertRecord('categories', {
             id: cat.id,
             name: cat.name,
             description: cat.description,
             isActive: cat.isActive,
             createdAt: Date.now(),
             updatedAt: Date.now(),
-          } as CategoryRecord);
+          });
         }
         markSynced('categories');
         renderRegionContent(region, categories);
@@ -48,7 +48,12 @@ export async function renderCategorias(content: HTMLElement): Promise<void> {
           .then((dbData) => {
             if (dbData.length > 0) {
               toast('Mostrando datos locales (modo offline).', 'info');
-              renderRegionContent(region, dbData);
+              renderRegionContent(region, dbData.map((r: CategoryRecord) => ({
+                id: r.id,
+                name: r.name,
+                description: r.description,
+                isActive: r.isActive,
+              })));
             } else {
               renderError(region, msg, () => void renderCategorias(content));
             }
@@ -84,7 +89,7 @@ export async function renderCategorias(content: HTMLElement): Promise<void> {
   }
 
   // Construir fila de categoría
-  function buildCategoryRow(cat: CategoryDto, region: HTMLElement): HTMLElement {
+  function buildCategoryRow(cat: CategoryDto, _region: HTMLElement): HTMLElement {
     const tr = el('tr');
     tr.appendChild(el('td', { text: cat.name }));
     tr.appendChild(el('td', { text: cat.description || '-' }));

@@ -1,6 +1,6 @@
-import { describe, it, expect, vi } from 'vitest'
+﻿import { describe, it, expect } from 'vitest'
 import { apiRequest } from '../../api/http'
-import type { SupplyDto, CreateSupplyRequest } from '../../api/types'
+import type { SupplyDto } from '../../api/types'
 
 describe('Módulo 2 - CH-M02-06: Administración de insumos', () => {
   it('CH-M02-06a: Debería listar insumos', async () => {
@@ -9,49 +9,53 @@ describe('Módulo 2 - CH-M02-06: Administración de insumos', () => {
   })
 
   it('CH-M02-06b: Debería crear un nuevo insumo', async () => {
-    const input: CreateSupplyRequest = {
-      code: 'IN-001',
-      name: 'Harina de trigo',
-      unit_base: 'kg',
-      unit_purchase: 'saco',
-      conversion_factor: 25,
-    }
     const created = await apiRequest<SupplyDto>('/supplies', {
       method: 'POST',
-      body: input,
+      body: {
+        code: 'IN-' + Date.now(),
+        name: 'Harina de trigo',
+        unitBase: 'kg',
+        unitPurchase: 'saco',
+        conversionFactor: 25,
+        unitCost: 1200,
+        stockCurrent: 50,
+        minStock: 10,
+        isActive: true,
+      },
     })
-    expect(created).not.toBeNull()
     expect(created.name).toBe('Harina de trigo')
-    expect(created.conversion_factor).toBe(25)
-    // Cleanup: desactivar suministro
-    await apiRequest<SupplyDto>(`/supplies/${created.id}/desactivar`, {
-      method: 'PUT',
-    })
+    expect(created.conversionFactor).toBe(25)
   })
 
   it('CH-M02-06c: Debería actualizar un insumo', async () => {
-    // First create
+    const code = 'IN-UPD-' + Date.now()
     const created = await apiRequest<SupplyDto>('/supplies', {
       method: 'POST',
       body: {
-        code: 'IN-002',
+        code,
         name: 'Azúcar',
-        unit_base: 'kg',
-        unit_purchase: 'saco',
-        conversion_factor: 50,
+        unitBase: 'kg',
+        unitPurchase: 'saco',
+        conversionFactor: 50,
+        unitCost: 900,
+        stockCurrent: 40,
+        minStock: 5,
+        isActive: true,
       },
     })
-    // Update
     const updated = await apiRequest<SupplyDto>(`/supplies/${created.id}`, {
       method: 'PUT',
       body: {
+        code,
         name: 'Azúcar refinada',
+        unitBase: 'kg',
+        unitPurchase: 'saco',
+        conversionFactor: 50,
+        unitCost: 950,
+        minStock: 5,
+        isActive: true,
       },
     })
     expect(updated.name).toBe('Azúcar refinada')
-    // Cleanup
-    await apiRequest<SupplyDto>(`/supplies/${updated.id}/desactivar`, {
-      method: 'PUT',
-    })
   })
 })

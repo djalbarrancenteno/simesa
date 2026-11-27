@@ -69,6 +69,8 @@ export interface TerminalDto {
   name: string;
   areaType: AreaType;
   authorized: boolean;
+  /** Indica si la terminal está activa. */
+  active?: boolean;
   /** ISO 8601 UTC. */
   createdAt: string;
 }
@@ -166,6 +168,7 @@ export interface PromotionDto {
   endDate: string;      // ISO date
   timeStart: string;    // HH:mm
   timeEnd: string;      // HH:mm
+  daysOfWeek?: string;  // días de la semana para promociones recurrentes
   isActive: boolean;
 }
 
@@ -230,6 +233,12 @@ export interface SupplierDto {
   email: string | null;
   address: string | null;
   isActive: boolean;
+  unitBase: 'g' | 'ml' | 'und';
+  unitPurchase: 'kg' | 'litros' | 'saco' | 'bulto' | string;
+  conversionFactor: number;       // factor de 1 unidad purchase → unidades base
+  unitCost: number;               // costo promedio ponderado por unidad base
+  stockCurrent: number;           // existencias en unidades base
+  minStock: number;               // stock mínimo de seguridad
 }
 
 /** Cuerpo de POST /suppliers. */
@@ -281,4 +290,19 @@ export interface PurchaseInvoiceRequest {
   emissionDate: string;           // ISO date string
   totalAmount: number;
   details?: PurchaseDetailDto[];
+}
+export interface CreateTerminalRequest {
+  code: string;
+  name: string;
+  areaType: AreaType;
+  authorized?: boolean;
+  active?: boolean;
+}
+
+export interface UpdateTerminalRequest {
+  code?: string;
+  name?: string;
+  areaType?: AreaType;
+  authorized?: boolean;
+  active?: boolean;
 }

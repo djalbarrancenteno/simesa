@@ -1,0 +1,73 @@
+src/views/categorias.ts(55,29): error TS2551: Property 'is_active' does not exist on type 'CategoryRecord'. Did you mean 'isActive'?
+src/views/categorias.ts(92,47): error TS6133: 'region' is declared but its value is never read.
+src/views/facturas-compra.ts(51,43): error TS2345: Argument of type '{ id: number; supplierId: number; invoiceNumber: string; emissionDate: string; totalAmount: number; userId: number; createdAt: number; updatedAt: string; }[]' is not assignable to parameter of type 'PurchaseInvoiceDto[]'.
+src/views/facturas-compra.ts(94,53): error TS6133: 'region' is declared but its value is never read.
+src/views/indicador-disponibilidad.ts(6,3): error TS6133: 'productoId' is declared but its value is never read.
+src/views/indicador-disponibilidad.ts(13,21): error TS2304: Cannot find name 'el'.
+src/views/indicador-disponibilidad.ts(16,24): error TS2304: Cannot find name 'el'.
+src/views/indicador-disponibilidad.ts(17,5): error TS2304: Cannot find name 'el'.
+src/views/indicador-disponibilidad.ts(24,9): error TS6133: 'disponibleTotal' is declared but its value is never read.
+src/views/indicador-disponibilidad.ts(50,17): error TS2304: Cannot find name 'el'.
+src/views/indicador-disponibilidad.ts(51,27): error TS2304: Cannot find name 'el'.
+src/views/indicador-disponibilidad.ts(54,20): error TS2304: Cannot find name 'el'.
+src/views/indicador-disponibilidad.ts(60,19): error TS2304: Cannot find name 'el'.
+src/views/indicador-disponibilidad.ts(72,25): error TS2304: Cannot find name 'el'.
+src/views/indicador-disponibilidad.ts(73,30): error TS2304: Cannot find name 'el'.
+src/views/indicador-disponibilidad.ts(75,26): error TS2304: Cannot find name 'el'.
+src/views/insumos.ts(58,35): error TS6133: 'region' is declared but its value is never read.
+src/views/inventario-deduccion.ts(12,23): error TS2304: Cannot find name 'el'.
+src/views/inventario-deduccion.ts(14,5): error TS2304: Cannot find name 'el'.
+src/views/inventario-deduccion.ts(19,20): error TS2304: Cannot find name 'el'.
+src/views/inventario-deduccion.ts(25,18): error TS2304: Cannot find name 'el'.
+src/views/inventario-deduccion.ts(28,16): error TS2304: Cannot find name 'el'.
+src/views/inventario-deduccion.ts(29,5): error TS2304: Cannot find name 'el'.
+src/views/inventario-deduccion.ts(30,5): error TS2304: Cannot find name 'el'.
+src/views/inventario-deduccion.ts(31,7): error TS2304: Cannot find name 'el'.
+src/views/inventario-deduccion.ts(32,7): error TS2304: Cannot find name 'el'.
+src/views/inventario-deduccion.ts(34,5): error TS2304: Cannot find name 'el'.
+src/views/inventario-deduccion.ts(35,7): error TS2304: Cannot find name 'el'.
+src/views/inventario-deduccion.ts(36,7): error TS2304: Cannot find name 'el'.
+src/views/inventario-deduccion.ts(38,5): error TS2304: Cannot find name 'el'.
+src/views/inventario-deduccion.ts(39,7): error TS2304: Cannot find name 'el'.
+src/views/inventario-deduccion.ts(40,7): error TS2304: Cannot find name 'el'.
+src/views/inventario-deduccion.ts(42,5): error TS2304: Cannot find name 'el'.
+src/views/inventario-deduccion.ts(43,7): error TS2304: Cannot find name 'el'.
+src/views/inventario-deduccion.ts(48,7): error TS2304: Cannot find name 'el'.
+src/views/inventario-deduccion.ts(55,29): error TS2554: Expected 1 arguments, but got 2.
+src/views/inventario-deduccion.ts(58,25): error TS2304: Cannot find name 'el'.
+src/views/inventario-deduccion.ts(81,7): error TS2304: Cannot find name 'toast'.
+src/views/inventario-deduccion.ts(93,7): error TS2304: Cannot find name 'toast'.
+src/views/inventario-deduccion.ts(99,7): error TS2304: Cannot find name 'toast'.
+src/views/inventario-deduccion.ts(99,13): error TS2304: Cannot find name 'errorMessage'.
+src/views/inventario-deduccion.ts(111,19): error TS2304: Cannot find name 'el'.
+src/views/inventario-deduccion.ts(112,21): error TS2304: Cannot find name 'el'.
+src/views/inventario-deduccion.ts(114,27): error TS2304: Cannot find name 'el'.
+src/views/inventario-deduccion.ts(116,23): error TS2304: Cannot find name 'el'.
+src/views/inventario-deduccion.ts(118,18): error TS2304: Cannot find name 'el'.
+src/views/inventario-deduccion.ts(120,18): error TS2304: Cannot find name 'el'.
+src/views/inventario-deduccion.ts(121,22): error TS2304: Cannot find name 'el'.
+src/views/inventario-deduccion.ts(122,22): error TS2304: Cannot find name 'el'.
+src/views/inventario-deduccion.ts(123,22): error TS2304: Cannot find name 'el'.
+src/views/inventario-deduccion.ts(124,22): error TS2304: Cannot find name 'el'.
+src/views/inventario-deduccion.ts(126,23): error TS2304: Cannot find name 'el'.
+src/views/inventario-deduccion.ts(134,24): error TS2304: Cannot find name 'el'.
+src/views/inventario-deduccion.ts(143,32): error TS2304: Cannot find name 'errorMessage'.
+src/views/productos-compuesto.ts(31,57): error TS2352: Conversion of type '{ id: number; categoryId: number; name: string; description: string | null; basePrice: number; isComposite: true; isActive: boolean; destinationArea: string; createdAt: number; updatedAt: number; }' to type 'ProductSimpleRecord' may be a mistake because neither type sufficiently overlaps with the other. If this was intentional, convert the expression to 'unknown' first.
+src/views/productos-compuesto.ts(60,21): error TS2304: Cannot find name 'errorMessage'.
+src/views/productos-compuesto.ts(116,55): error TS6133: 'region' is declared but its value is never read.
+src/views/productos-compuesto.ts(129,48): error TS6133: 'region' is declared but its value is never read.
+src/views/productos-simple.ts(49,16): error TS2552: Cannot find name 'ProductSimpleRecord'. Did you mean 'ProductSimpleDto'?
+src/views/productos-simple.ts(98,52): error TS6133: 'region' is declared but its value is never read.
+src/views/promociones.ts(1,26): error TS6133: 'createPromotion' is declared but its value is never read.
+src/views/promociones.ts(4,29): error TS6196: 'CreatePromotionRequest' is declared but never used.
+src/views/promociones.ts(52,21): error TS2304: Cannot find name 'errorMessage'.
+src/views/promociones.ts(91,50): error TS6133: 'region' is declared but its value is never read.
+src/views/proveedores.ts(5,15): error TS6196: 'SupplyRecord' is declared but never used.
+src/views/proveedores.ts(31,24): error TS2552: Cannot find name 'SupplierRecord'. Did you mean 'SupplyRecord'?
+src/views/proveedores.ts(44,16): error TS2552: Cannot find name 'SupplierRecord'. Did you mean 'SupplyRecord'?
+src/views/proveedores.ts(51,16): error TS2552: Cannot find name 'SupplierRecord'. Did you mean 'SupplyRecord'?
+src/views/proveedores.ts(89,47): error TS6133: 'region' is declared but its value is never read.
+src/views/proveedores.ts(111,9): error TS2304: Cannot find name 'deactivateSupplier'.
+src/views/proveedores.ts(113,9): error TS2304: Cannot find name 'activateSupplier'.
+src/views/terminales.ts(245,16): error TS6133: 'toggleStatus' is declared but its value is never read.
+src/views/terminales.ts(303,42): error TS2304: Cannot find name 'checkboxField'.

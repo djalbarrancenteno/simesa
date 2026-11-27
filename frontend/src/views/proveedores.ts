@@ -1,7 +1,7 @@
-import { listSuppliers, createSupplier } from '../api/suppliers';
-import { el, renderEmpty, renderError, renderLoading, toast } from '../ui/dom';
+import { listSuppliers, activateSupplier, deactivateSupplier } from '../api/suppliers';
+import { el, renderEmpty, renderError, renderLoading, toast, errorMessage } from '../ui/dom';
 import { upsertRecord, getAll, markSynced } from '../db/index';
-import type { SupplierDto, CreateSupplierRequest } from '../api/types';
+import type { SupplierDto } from '../api/types';
 import type { SupplierRecord } from '../db/index';
 
 /** Registro de proveedores comerciales y directorio fiscal — CH-M02-07 (Should Have, RF-26). */
@@ -28,7 +28,7 @@ export async function renderProveedores(content: HTMLElement): Promise<void> {
       .then((suppliers) => {
         // Sincronizar con IndexedDB
         for (const sup of suppliers) {
-          upsertRecord<SupplierRecord>('supplies', {
+          upsertRecord('supplies', {
             id: sup.id,
             code: sup.taxId,
             name: sup.name,
@@ -41,7 +41,7 @@ export async function renderProveedores(content: HTMLElement): Promise<void> {
             isActive: sup.isActive,
             createdAt: Date.now(),
             updatedAt: Date.now(),
-          } as SupplierRecord);
+          });
         }
         markSynced('suppliers');
         renderRegionContent(region, suppliers);
@@ -52,7 +52,15 @@ export async function renderProveedores(content: HTMLElement): Promise<void> {
           .then((dbData) => {
             if (dbData.length > 0) {
               toast('Mostrando datos locales (modo offline).', 'info');
-              renderRegionContent(region, dbData);
+              renderRegionContent(region, dbData.map((sup: SupplierRecord) => ({
+        id: sup.id,
+        taxId: sup.taxId,
+        name: sup.name,
+        phone: sup.phone,
+        email: sup.email,
+        address: sup.address,
+        isActive: sup.isActive,
+      } as unknown as SupplierDto)));
             } else {
               renderError(region, msg, () => void renderProveedores(content));
             }
@@ -86,7 +94,7 @@ export async function renderProveedores(content: HTMLElement): Promise<void> {
     region.appendChild(el('div', { class: 'table-wrap' }, [table]));
   }
 
-  function buildSupplierRow(sup: SupplierDto, region: HTMLElement): HTMLElement {
+  function buildSupplierRow(sup: SupplierDto, _region: HTMLElement): HTMLElement {
     const tr = el('tr');
     tr.appendChild(el('td', { text: sup.taxId }));
     tr.appendChild(el('td', { text: sup.name }));

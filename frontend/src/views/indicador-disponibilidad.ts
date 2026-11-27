@@ -1,9 +1,10 @@
+import { el } from '../ui/dom';
+
 /**
  * Componente de indicador visual de disponibilidad de producto.
  * CH-M02-04 (Must Have, RF-09, RN-05).
  */
 export function renderIndicadorDisponibilidad(
-  productoId: number,
   nombre: string,
   stockDisponible: number,
   esCompuesto: boolean = false,
@@ -21,7 +22,6 @@ export function renderIndicadorDisponibilidad(
   // Determinar estado general
   const tieneStockSuficiente = stockDisponible > 0;
   const tieneInsumosSuficientes = stockInsumos >= (esCompuesto ? stockMinimo : 0);
-  const disponibleTotal = tieneStockSuficiente && tieneInsumosSuficientes;
 
   // Color de la barra basado en el estado
   let barraClase = 'sufficiente';

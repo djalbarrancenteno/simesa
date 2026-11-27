@@ -1,8 +1,8 @@
-import { listProductsSimple, createProductSimple } from '../api/products';
-import { el, renderEmpty, renderError, renderLoading, toast } from '../ui/dom';
-import { upsertRecord, getAll, markSynced } from '../db/index';
-import type { ProductSimpleDto, CreateProductSimpleRequest } from '../api/types';
+import { listProductsSimple } from '../api/products';
+import { el, renderEmpty, renderError, renderLoading, toast, errorMessage } from '../ui/dom';
 import type { ProductSimpleRecord } from '../db/index';
+import { upsertRecord, getAll, markSynced } from '../db/index';
+import type { ProductSimpleDto } from '../api/types';
 
 /** Registro y gestión de productos simples de venta directa — CH-M02-02 (Must Have, RF-07). */
 export async function renderProductosSimple(content: HTMLElement): Promise<void> {
@@ -28,7 +28,7 @@ export async function renderProductosSimple(content: HTMLElement): Promise<void>
       .then((products) => {
         // Sincronizar con IndexedDB
         for (const prod of products) {
-          upsertRecord<ProductSimpleRecord>('products', {
+          upsertRecord('products', {
             id: prod.id,
             categoryId: prod.categoryId,
             name: prod.name,
@@ -40,7 +40,7 @@ export async function renderProductosSimple(content: HTMLElement): Promise<void>
             available: prod.available,
             createdAt: Date.now(),
             updatedAt: Date.now(),
-          } as ProductSimpleRecord);
+          });
         }
         markSynced('products');
         renderRegionContent(region, products);
@@ -53,12 +53,14 @@ export async function renderProductosSimple(content: HTMLElement): Promise<void>
               toast('Mostrando datos locales (modo offline).', 'info');
               renderRegionContent(region, dbData.map((r: any) => ({
                 id: r.id,
+                categoryId: r.category_id,
                 name: r.name,
                 description: r.description,
-                basePrice: r.basePrice,
-                stockCurrent: r.stockCurrent,
-                isActive: r.isActive,
-                destinationArea: r.destinationArea,
+                basePrice: r.base_price,
+                isComposite: false,
+                stockCurrent: r.stock_current,
+                isActive: r.is_active,
+                destinationArea: r.destination_area,
                 available: r.available,
               })));
             } else {
@@ -94,7 +96,7 @@ export async function renderProductosSimple(content: HTMLElement): Promise<void>
     region.appendChild(el('div', { class: 'table-wrap' }, [table]));
   }
 
-  function buildProductRow(prod: ProductSimpleDto, region: HTMLElement): HTMLElement {
+  function buildProductRow(prod: ProductSimpleDto, _region: HTMLElement): HTMLElement {
     const tr = el('tr');
     tr.appendChild(el('td', { text: prod.name }));
     tr.appendChild(el('td', { text: prod.description || '-' }));

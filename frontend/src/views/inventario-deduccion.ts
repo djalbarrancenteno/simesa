@@ -7,6 +7,9 @@
  * IndexedDB para almacenamiento local y sincronización con el backend cuando
  * la conexión se restablece.
  */
+import { el, toast } from '../ui/dom';
+import { errorMessage } from '../api/http';
+
 export async function renderInventarioDeduccion(content: HTMLElement): Promise<void> {
   content.innerHTML = '';
   content.appendChild(el('h1', { class: 'page-title', text: 'Deducción de Existencias' }));
@@ -52,7 +55,7 @@ export async function renderInventarioDeduccion(content: HTMLElement): Promise<v
       }),
     ]),
   ]);
-  content.appendChild(form, region);
+  content.append(form, region);
 
   // Área de resultados
   const resultsRegion = el('div', { class: 'list-region' });
@@ -72,8 +75,8 @@ export async function renderInventarioDeduccion(content: HTMLElement): Promise<v
   form.addEventListener('submit', async (e: Event) => {
     e.preventDefault();
     
-    const supplyId = Number((<HTMLInputElement>document.getElementById('supply-id')).value);
-    const qty = Number((<HTMLInputElement>document.getElementById('qty')).value);
+    const supplyId = Number((document.getElementById('supply-id') as HTMLInputElement).value);
+    const qty = Number((document.getElementById('qty') as HTMLInputElement).value);
     const reasonInput = document.getElementById('reason') as HTMLInputElement;
     const reason = reasonInput ? reasonInput.value : '';
 
@@ -104,7 +107,7 @@ export async function renderInventarioDeduccion(content: HTMLElement): Promise<v
   function renderAdjustmentRegion(region: HTMLElement, adjustments: any[]): void {
     region.innerHTML = '';
     if (adjustments.length === 0) {
-      renderEmpty(region, 'No hay ajustes de inventario. Use el formulario arriba para registrar la primera deducción.');
+      showEmpty(region, 'No hay ajustes de inventario. Use el formulario arriba para registrar la primera deducción.');
       return;
     }
 
@@ -140,7 +143,7 @@ export async function renderInventarioDeduccion(content: HTMLElement): Promise<v
     const adjustments = await loadPreviousAdjustments();
     renderAdjustmentRegion(resultsRegion, adjustments);
   } catch (error) {
-    renderError(resultsRegion, errorMessage(error), () => void renderInventarioDeduccion(content));
+    showError(resultsRegion, errorMessage(error), () => void renderInventarioDeduccion(content));
   }
 }
 
@@ -162,7 +165,7 @@ function renderLoading(container: HTMLElement, message: string = 'Cargando…'):
   container.appendChild(box);
 }
 
-function renderEmpty(container: HTMLElement, message: string): void {
+function showEmpty(container: HTMLElement, message: string): void {
   container.innerHTML = '';
   const box = document.createElement('div');
   box.className = 'state-box state-empty';
@@ -177,7 +180,7 @@ function renderEmpty(container: HTMLElement, message: string): void {
   container.appendChild(box);
 }
 
-function renderError(container: HTMLElement, message: string, onRetry?: () => void): void {
+function showError(container: HTMLElement, message: string, onRetry?: () => void): void {
   container.innerHTML = '';
   const box = document.createElement('div');
   box.className = 'state-box state-error';

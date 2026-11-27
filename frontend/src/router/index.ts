@@ -38,7 +38,13 @@ const routes: Record<string, RouteDef> = {
   categorias: { section: 'categorias', roles: ['admin'], render: (content) => renderCategorias(content) },
   productos_simple: { section: 'productos_simple', roles: ['admin', 'waiter'], render: (content) => renderProductosSimple(content) },
   productos_compuesto: { section: 'productos_compuesto', roles: ['admin'], render: (content) => renderProductosCompuesto(content) },
-  indicador_disponibilidad: { section: 'indicador_disponibilidad', roles: ['admin', 'waiter', 'kitchen'], render: (content) => renderIndicadorDisponibilidad(content) },
+  indicador_disponibilidad: { section: 'indicador_disponibilidad', roles: ['admin', 'waiter', 'kitchen'], render: (_content, params) => {
+    const [, nombre, stockDisponibleStr, esCompuestoStr] = params;
+    const nombreVal = nombre ?? '';
+    const stockDisponible = parseInt(stockDisponibleStr, 10) ?? 0;
+    const esCompuesto = esCompuestoStr ? esCompuestoStr === 'true' : false;
+    renderIndicadorDisponibilidad(nombreVal, Number(stockDisponible), esCompuesto);
+  }},
   promociones: { section: 'promociones', roles: ['admin'], render: (content) => renderPromociones(content) },
   insumos: { section: 'insumos', roles: ['admin'], render: (content) => renderInsumos(content) },
   proveedores: { section: 'proveedores', roles: ['admin'], render: (content) => renderProveedores(content) },

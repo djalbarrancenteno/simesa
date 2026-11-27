@@ -77,17 +77,7 @@ export interface CategoryRecord {
   id: number;
   name: string;
   description: string | null;
-  is_active: boolean;
-  createdAt: number;
-  updatedAt?: number;
-}
-
-/** Espejo local de `categories`. */
-export interface CategoryRecord {
-  id: number;
-  name: string;
-  description: string | null;
-  is_active: boolean;
+  isActive: boolean;
   createdAt: number;
   updatedAt?: number;
 }
@@ -95,13 +85,13 @@ export interface CategoryRecord {
 /** Espejo local de `products`. */
 export interface ProductSimpleRecord {
   id: number;
-  category_id: number;
+  categoryId: number;
   name: string;
   description: string | null;
-  base_price: number;
-  stock_current: number;
-  is_active: boolean;
-  destination_area: string;
+  basePrice: number;
+  stockCurrent: number;
+  isActive: boolean;
+  destinationArea: string;
   createdAt: number;
   updatedAt?: number;
 }
@@ -111,13 +101,13 @@ export interface SupplyRecord {
   id: number;
   code: string;
   name: string;
-  unit_base: string;
-  unit_purchase: string;
-  conversion_factor: number;
-  unit_cost: number;
-  stock_current: number;
-  min_stock: number;
-  is_active: boolean;
+  unitBase: string;
+  unitPurchase: string;
+  conversionFactor: number;
+  unitCost: number;
+  stockCurrent: number;
+  minStock: number;
+  isActive: boolean;
   createdAt: number;
   updatedAt?: number;
 }
@@ -126,16 +116,16 @@ export interface SupplyRecord {
 export interface PromotionRecord {
   id: number;
   name: string;
-  target_type: string;
-  target_id: number;
-  discount_type: string;
-  discount_value: number;
-  start_date: string;
-  end_date: string;
-  days_of_week: string;
-  time_start: string;
-  time_end: string;
-  is_active: boolean;
+  targetType: string;
+  targetId: number;
+  discountType: string;
+  discountValue: number;
+  startDate: string;
+  endDate: string;
+  daysOfWeek: string;
+  timeStart: string;
+  timeEnd: string;
+  isActive: boolean;
   createdAt: number;
   updatedAt?: number;
 }
@@ -143,9 +133,9 @@ export interface PromotionRecord {
 /** Espejo local de `inventory_adjustments`. */
 export interface InventoryAdjustmentRecord {
   id: number;
-  supply_id: number;
-  user_id: number;
-  adjustment_type: string;
+  supplyId: number;
+  userId: number;
+  adjustmentType: string;
   quantity: number;
   reason: string;
   createdAt: number;
@@ -159,6 +149,29 @@ export interface UserTerminalAssignment {
   terminalId: number;
   assignedAt: number;
   areaType: AreaType;
+}
+
+export interface SupplierRecord {
+  id: number;
+  taxId: string;
+  name: string;
+  phone: string;
+  email: string;
+  address: string;
+  isActive: boolean;
+  createdAt: number;
+  updatedAt?: number;
+}
+
+export interface PurchaseInvoiceRecord {
+  id: number;
+  supplierId: number;
+  invoiceNumber: string;
+  emissionDate: string;
+  totalAmount: number;
+  userId: number;
+  createdAt: number;
+  updatedAt: string;
 }
 
 /* --------------------------- Conexión / upgrade ------------------------- */
@@ -385,3 +398,5 @@ export async function seedUserTerminalAssignmentsIfEmpty(): Promise<void> {
   );
   await txDone(transaction);
 }
+
+

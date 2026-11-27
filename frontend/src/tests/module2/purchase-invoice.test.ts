@@ -1,48 +1,98 @@
-import { describe, it, expect, vi } from 'vitest'
+import { describe, it, expect } from 'vitest'
 import { apiRequest } from '../../api/http'
-import type { PurchaseInvoiceDto, PurchaseDetailDto } from '../../api/types'
+import type { PurchaseInvoiceDto, SupplierDto, SupplyDto } from '../../api/types'
 
 describe('Módulo 2 - CH-M02-08: Registro de facturas de compra y entrada de inventario', () => {
   it('CH-M02-08a: Debería listar facturas de compra', async () => {
-    const result = await apiRequest<PurchaseInvoiceDto[]>('/purchase-invoices', {
-      method: 'GET',
-    })
+    const result = await apiRequest<PurchaseInvoiceDto[]>('/purchase-invoices', { method: 'GET' })
     expect(Array.isArray(result)).toBe(true)
   })
 
   it('CH-M02-08b: Debería crear una factura de compra', async () => {
-    // First create a supply if not exists (we'll use existing id 1)
-    const invoiceInput = {
-      supplier_id: 1,
-      invoice_number: 'FAC-001/2026',
-      emission_date: '2026-11-20',
-      total_amount: 50000,
-    }
+    const supplier = await apiRequest<SupplierDto>('/suppliers', {
+      method: 'POST',
+      body: {
+        taxId: 'J-FAC-' + Date.now(),
+        name: 'Proveedor Factura',
+        isActive: true,
+      },
+    })
+    const supply = await apiRequest<SupplyDto>('/supplies', {
+      method: 'POST',
+      body: {
+        code: 'IN-FAC-' + Date.now(),
+        name: 'Insumo Factura',
+        unitBase: 'kg',
+        unitPurchase: 'saco',
+        conversionFactor: 10,
+        unitCost: 500,
+        stockCurrent: 0,
+        minStock: 5,
+        isActive: true,
+      },
+    })
+    const invoiceNumber = 'FAC-' + Date.now()
     const created = await apiRequest<PurchaseInvoiceDto>('/purchase-invoices', {
       method: 'POST',
-      body: invoiceInput,
+      body: {
+        supplierId: supplier.id,
+        invoiceNumber,
+        emissionDate: '2026-11-26',
+        totalAmount: 50000,
+        details: [
+          {
+            supplyId: supply.id,
+            quantityPurchased: 10,
+            unitCost: 5000,
+          },
+        ],
+      },
     })
-    expect(created).not.toBeNull()
-    expect(created.invoice_number).toBe('FAC-001/2026')
-    expect(created.total_amount).toBe(50000)
-    // Cleanup: we can't delete invoice easily, but we can note it
-    // Optionally create detail
-    const detailInput = {
-      invoice_id: created.id,
-      supply_id: 1,
-      quantity_purchased: 10,
-      unit_cost: 5000,
-    }
-    await apiRequest<PurchaseDetailDto>('/purchase-details', {
-      method: 'POST',
-      body: detailInput,
-    })
+    expect(created.invoiceNumber).toBe(invoiceNumber)
+    expect(created.totalAmount).toBe(50000)
   })
 
-  it('CH-M02-08c: Debería listar líneas de factura de compra', async () => {
-    const result = await apiRequest<PurchaseDetailDto[]>('/purchase-details', {
-      method: 'GET',
+  it('CH-M02-08c: Debería consultar líneas de una factura de compra', async () => {
+    const supplier = await apiRequest<SupplierDto>('/suppliers', {
+      method: 'POST',
+      body: {
+        taxId: 'J-DET-' + Date.now(),
+        name: 'Proveedor Detalle',
+        isActive: true,
+      },
     })
-    expect(Array.isArray(result)).toBe(true)
+    const supply = await apiRequest<SupplyDto>('/supplies', {
+      method: 'POST',
+      body: {
+        code: 'IN-DET-' + Date.now(),
+        name: 'Insumo Detalle',
+        unitBase: 'und',
+        unitPurchase: 'caja',
+        conversionFactor: 12,
+        unitCost: 100,
+        stockCurrent: 0,
+        minStock: 2,
+        isActive: true,
+      },
+    })
+    const created = await apiRequest<PurchaseInvoiceDto>('/purchase-invoices', {
+      method: 'POST',
+      body: {
+        supplierId: supplier.id,
+        invoiceNumber: 'FAC-DET-' + Date.now(),
+        emissionDate: '2026-11-26',
+        totalAmount: 2400,
+        details: [
+          {
+            supplyId: supply.id,
+            quantityPurchased: 2,
+            unitCost: 1200,
+          },
+        ],
+      },
+    })
+    const fetched = await apiRequest<PurchaseInvoiceDto & { details?: unknown[] }>(`/purchase-invoices/${created.id}`, { method: 'GET' })
+    expect(Array.isArray(fetched.details)).toBe(true)
+    expect(fetched.details?.length).toBe(1)
   })
 })

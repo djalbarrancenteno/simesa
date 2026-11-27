@@ -1,5 +1,5 @@
 import { listProductsComposite, listRecipes } from '../api/products';
-import { el, renderEmpty, renderError, renderLoading, toast } from '../ui/dom';
+import { el, renderEmpty, renderError, renderLoading, toast, errorMessage } from '../ui/dom';
 import { upsertRecord, getAll, markSynced } from '../db/index';
 import type { ProductCompositeDto, RecipeLineDto } from '../api/types';
 import type { ProductSimpleRecord } from '../db/index';
@@ -28,7 +28,7 @@ export async function renderProductosCompuesto(content: HTMLElement): Promise<vo
       .then(([compositeProducts, recipeLines]) => {
         // Sincronizar productos compuestos a IndexedDB
         for (const prod of compositeProducts) {
-          upsertRecord<ProductSimpleRecord>('products', {
+          upsertRecord('products', {
             id: prod.id,
             categoryId: prod.categoryId,
             name: prod.name,
@@ -37,9 +37,10 @@ export async function renderProductosCompuesto(content: HTMLElement): Promise<vo
             isComposite: prod.isComposite,
             isActive: prod.isActive,
             destinationArea: prod.destinationArea,
+            stockCurrent: 0,
             createdAt: Date.now(),
             updatedAt: Date.now(),
-          } as ProductSimpleRecord);
+          });
         }
 
         // Sincronizar líneas de receta
@@ -56,7 +57,7 @@ export async function renderProductosCompuesto(content: HTMLElement): Promise<vo
         markSynced('recipes');
         renderRegionContent(region, compositeProducts, recipeLines);
       })
-      .catch((error) => {
+      .catch(async (error) => {
         const msg = errorMessage(error);
         // Fallback a IndexedDB offline
         const dbProducts = await getAll<ProductSimpleRecord>('products');
@@ -113,7 +114,7 @@ export async function renderProductosCompuesto(content: HTMLElement): Promise<vo
     region.appendChild(el('div', { class: 'table-wrap' }, [table, recipeTable]));
   }
 
-  function buildProductRow(prod: ProductCompositeDto, region: HTMLElement): HTMLElement {
+  function buildProductRow(prod: ProductCompositeDto, _region: HTMLElement): HTMLElement {
     const tr = el('tr');
     tr.appendChild(el('td', { text: prod.name }));
     tr.appendChild(el('td', { text: '$' + prod.basePrice.toFixed(2) }));
@@ -126,7 +127,7 @@ export async function renderProductosCompuesto(content: HTMLElement): Promise<vo
     return tr;
   }
 
-  function buildRecipeRow(line: RecipeLineDto, region: HTMLElement): HTMLElement {
+  function buildRecipeRow(line: RecipeLineDto, _region: HTMLElement): HTMLElement {
     const tr = el('tr');
     // Nombre del producto compuesto (buscado por ID)
     const productNames: { [key: number]: string } = {};

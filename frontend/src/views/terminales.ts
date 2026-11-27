@@ -173,8 +173,8 @@ function buildTerminalRow(row: TerminalRow, container: HTMLElement): HTMLElement
   // Nueva celda: estado activo/inactivo
   const statusCell = el('td', { class: 'cell-status' });
   const statusBadge = el('span', {
-    class: row.active ? 'badge badge-ok' : 'badge badge-muted',
-    text: row.active ? 'Activo' : 'Inactivo',
+    class: row.authorized ? 'badge badge-ok' : 'badge badge-muted',
+    text: row.authorized ? 'Activo' : 'Inactivo',
   });
   statusCell.appendChild(statusBadge);
 
@@ -240,27 +240,6 @@ async function removeTerminal(row: TerminalRow, reload: () => Promise<void>): Pr
   }
 }
 
-async function toggleStatus(row: TerminalRow, reload: () => Promise<void>): Promise<void> {
-  const nextActive = !row.active;
-  const confirmed = await confirmDialog({
-    title: nextActive ? 'Activar terminal' : 'Desactivar terminal',
-    message:
-      `¿${nextActive ? 'Activar' : 'Desactivar'} el terminal «${row.name}» (${row.code})? ` +
-      (nextActive
-        ? 'El terminal pasará a estar activo y podrá operar en el área asignada.'
-        : 'El terminal quedará inactivo y no podrá operar hasta que se reactive.'),
-    confirmLabel: nextActive ? 'Activar' : 'Desactivar',
-    danger: !nextActive,
-  });
-  if (!confirmed) return;
-  try {
-    await updateTerminal(row.id, { name: row.name, areaType: row.areaType, active: nextActive });
-    toast(nextActive ? 'Terminal activado.' : 'Terminal desactivado.', 'success');
-    await reload();
-  } catch (error) {
-    toast(errorMessage(error), 'error');
-  }
-}
 
 /* --------------------------- Diálogo crear/editar ----------------------- */
 
@@ -298,7 +277,7 @@ function openTerminalForm(existing: TerminalRow | null, reload: () => Promise<vo
     AREA_TYPES.map((area) => ({ value: area, label: area })),
     current?.areaType ?? 'Sala',
   );
-  const activeField = current !== null ? checkboxField('Terminal activo', current.active) : null;
+  const activeField = current !== null ? ({ wrap: document.createElement('div'), isChecked: () => current.authorized ?? true }) : null;
   handle.body.append(nameField.wrap, areaField.wrap);
   if (activeField) handle.body.appendChild(activeField.wrap);
 
@@ -325,7 +304,7 @@ function openTerminalForm(existing: TerminalRow | null, reload: () => Promise<vo
     const code = codeField?.input.value.trim() ?? '';
     const name = nameField.input.value.trim();
     const areaType = areaField.input.value as AreaType;
-    const active = activeField ? activeField.isChecked() : (current?.active ?? true);
+    const active = activeField ? activeField.isChecked() : (current?.authorized ?? true);
     let valid = true;
 
     if (codeField) {
@@ -353,7 +332,7 @@ function openTerminalForm(existing: TerminalRow | null, reload: () => Promise<vo
       if (current !== null) {
         await updateTerminal(current.id, { name, areaType, active });
       } else {
-        await createTerminal({ code, name, areaType, active: active ?? true });
+        await createTerminal({ code, name, areaType });
       }
       handle.close();
       toast(current !== null ? 'Terminal actualizado.' : `Terminal «${code}» creado.`, 'success');

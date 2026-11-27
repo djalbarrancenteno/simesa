@@ -22,8 +22,8 @@ function registerServiceWorker(): void {
 
         // Escuchar `updatefound` para notificar al usuario cuando haya una
         // nueva versión del SW lista para tomar control.
-        registration.installing?.addEventListener('statechange', () => {
-          if (registration.installing.state === 'installed') {
+        registration?.installing?.addEventListener('statechange', () => {
+          if (registration.installing?.state === 'installed') {
             if (navigator.serviceWorker.controller) {
               // Nueva SW taking control; la app se actualizará en la próxima navegación.
               console.info('Nueva versión de Service Worker instalada y lista para tomar control.');

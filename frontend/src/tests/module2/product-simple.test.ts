@@ -1,65 +1,67 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest'
+﻿import { describe, it, expect } from 'vitest'
 import { apiRequest } from '../../api/http'
-import type {
-  ProductSimpleDto,
-  CreateProductSimpleRequest,
-} from '../api/types'
+import type { CategoryDto, ProductSimpleDto } from '../../api/types'
 
 describe('Módulo 2 - CH-M02-02: Registro y gestión de productos simples', () => {
-  beforeEach(() => {
-    // cleanup logic optional
-  })
-
   it('CH-M02-02a: Debería listar productos simples', async () => {
-    const result = await apiRequest<ProductSimpleDto[]>('/products/simple', {
-      method: 'GET',
-    })
+    const result = await apiRequest<ProductSimpleDto[]>('/products?isComposite=false', { method: 'GET' })
     expect(Array.isArray(result)).toBe(true)
   })
 
   it('CH-M02-02b: Debería crear un producto simple', async () => {
-    const input: CreateProductSimpleRequest = {
-      categoryId: 1,
-      name: 'Coca Cola 600ml',
-      description: 'Refresco de cola',
-      basePrice: 3500,
-      stockInitial: 50,
-    }
-    const created = await apiRequest<ProductSimpleDto>('/products/simple', {
+    const cat = await apiRequest<CategoryDto>('/categories', {
       method: 'POST',
-      body: input,
+      body: { name: 'CatProd-' + Date.now(), description: 'Cat test' },
     })
-    expect(created).not.toBeNull()
-    expect(created.name).toBe('Coca Cola 600ml')
-    expect(created.stockCurrent).toBe(50)
-    // Cleanup: desactivar
-    await apiRequest<ProductSimpleDto>(`/products/${created.id}`, {
-      method: 'DELETE',
+    const created = await apiRequest<ProductSimpleDto>('/products', {
+      method: 'POST',
+      body: {
+        categoryId: cat.id,
+        name: 'Coca Cola 600ml ' + Date.now(),
+        description: 'Refresco de cola',
+        basePrice: 3500,
+        isComposite: false,
+        stockCurrent: 10,
+        destinationArea: 'Barra',
+        isActive: true,
+      },
     })
+    expect(created.id).toBeGreaterThan(0)
+    expect(created.stockCurrent).toBe(10)
   })
 
   it('CH-M02-02c: Debería modificar un producto simple', async () => {
-    const created = await apiRequest<ProductSimpleDto>('/products/simple', {
+    const cat = await apiRequest<CategoryDto>('/categories', {
+      method: 'POST',
+      body: { name: 'CatEdit-' + Date.now(), description: 'Cat test' },
+    })
+    const created = await apiRequest<ProductSimpleDto>('/products', {
       method: 'POST',
       body: {
-        category_id: 1,
-        name: 'Pizza Margherita',
-        description: 'Pizza de queso y tomate',
-        base_price: 8500,
-        stock_initial: 20,
+        categoryId: cat.id,
+        name: 'Pizza Margherita ' + Date.now(),
+        description: 'Pizza base',
+        basePrice: 8500,
+        isComposite: false,
+        stockCurrent: 5,
+        destinationArea: 'Cocina',
+        isActive: true,
       },
     })
+    const updatedName = 'Pizza Margherita Special ' + Date.now()
     const updated = await apiRequest<ProductSimpleDto>(`/products/${created.id}`, {
       method: 'PUT',
       body: {
-        name: 'Pizza Margherita Special',
-        description: 'Pizza especial de queso y tomate',
+        categoryId: cat.id,
+        name: updatedName,
+        description: 'Pizza especial',
+        basePrice: 9500,
+        isComposite: false,
+        stockCurrent: 5,
+        destinationArea: 'Cocina',
+        isActive: true,
       },
     })
-    expect(updated.name).toBe('Pizza Margherita Special')
-    // Cleanup
-    await apiRequest<ProductSimpleDto>(`/products/${updated.id}`, {
-      method: 'DELETE',
-    })
+    expect(updated.name).toBe(updatedName)
   })
 })

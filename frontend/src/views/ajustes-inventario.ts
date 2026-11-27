@@ -1,8 +1,8 @@
-import { listInventoryAdjustments, createInventoryAdjustment } from '../api/inventory-adjustments';
-import { el, renderEmpty, renderError, renderLoading, toast } from '../ui/dom';
-import { upsertRecord, getAll, markSynced } from '../db/index';
+import { listInventoryAdjustments } from '../api/inventory-adjustments';
+import { el, renderEmpty, renderLoading } from '../ui/dom';
 import type { InventoryAdjustmentDto } from '../api/types';
 import type { InventoryAdjustmentRecord } from '../db/index';
+import { upsertRecord, markSynced } from '../db/index';
 
 /** Ajustes manuales de inventario y registro obligatorio de mermas — CH-M02-10 (Should Have, RF-29). */
 export async function renderAjustesInventario(content: HTMLElement): Promise<void> {
@@ -64,7 +64,7 @@ export async function renderAjustesInventario(content: HTMLElement): Promise<voi
       const tr = el('tr');
       const supplyText = adj.supplyId ? 'Insumo ' + adj.supplyId : '-';
       tr.appendChild(el('td', { text: supplyText }));
-      tr.appendChild(el('td', { text: adj.adjustment_type }));
+      tr.appendChild(el('td', { text: adj.adjustmentType }));
       tr.appendChild(el('td', { text: adj.quantity.toString() }));
       tr.appendChild(el('td', { text: adj.reason }));
 

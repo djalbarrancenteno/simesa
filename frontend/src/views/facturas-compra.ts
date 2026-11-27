@@ -1,8 +1,8 @@
-import { listPurchaseInvoices, createPurchaseInvoice } from '../api/purchase-invoices';
-import { el, renderEmpty, renderError, renderLoading, toast } from '../ui/dom';
-import { upsertRecord, getAll, markSynced } from '../db/index';
-import type { PurchaseInvoiceDto, PurchaseInvoiceRequest } from '../api/types';
+import { listPurchaseInvoices } from '../api/purchase-invoices';
+import { el, renderEmpty, renderError, renderLoading, toast, errorMessage } from '../ui/dom';
 import type { PurchaseInvoiceRecord } from '../db/index';
+import { upsertRecord, getAll, markSynced } from '../db/index';
+import type { PurchaseInvoiceDto } from '../api/types';
 
 /** Registro de facturas de compra y entrada de inventario — CH-M02-08 (Must Have, RF-27). */
 export async function renderFacturasCompra(content: HTMLElement): Promise<void> {
@@ -28,7 +28,7 @@ export async function renderFacturasCompra(content: HTMLElement): Promise<void> 
       .then((invoices) => {
         // Sincronizar con IndexedDB
         for (const inv of invoices) {
-          upsertRecord<PurchaseInvoiceRecord>('purchase_invoices', {
+          upsertRecord('purchase_invoices', {
             id: inv.id,
             supplierId: inv.supplierId,
             invoiceNumber: inv.invoiceNumber,
@@ -37,7 +37,7 @@ export async function renderFacturasCompra(content: HTMLElement): Promise<void> 
             userId: inv.userId,
             createdAt: inv.createdAt,
             updatedAt: inv.updatedAt,
-          } as PurchaseInvoiceRecord);
+          });
         }
         markSynced('purchase_invoices');
         renderRegionContent(region, invoices);
@@ -48,7 +48,16 @@ export async function renderFacturasCompra(content: HTMLElement): Promise<void> 
           .then((dbData) => {
             if (dbData.length > 0) {
               toast('Mostrando datos locales (modo offline).', 'info');
-              renderRegionContent(region, dbData);
+              renderRegionContent(region, dbData.map((inv: PurchaseInvoiceRecord) => ({
+        id: inv.id,
+        supplierId: inv.supplierId,
+        invoiceNumber: inv.invoiceNumber,
+        emissionDate: inv.emissionDate,
+        totalAmount: inv.totalAmount,
+        userId: inv.userId,
+        createdAt: String(inv.createdAt),
+        updatedAt: inv.updatedAt,
+      })));
             } else {
               renderError(region, msg, () => void renderFacturasCompra(content));
             }
@@ -82,7 +91,7 @@ export async function renderFacturasCompra(content: HTMLElement): Promise<void> 
     region.appendChild(el('div', { class: 'table-wrap' }, [table]));
   }
 
-  function buildInvoiceRow(inv: PurchaseInvoiceDto, region: HTMLElement): HTMLElement {
+  function buildInvoiceRow(inv: PurchaseInvoiceDto, _region: HTMLElement): HTMLElement {
     const tr = el('tr');
     const supplierText = inv.supplierId ? 'Proveedor ' + inv.supplierId : '-';
     tr.appendChild(el('td', { text: supplierText }));

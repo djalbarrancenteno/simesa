@@ -1,6 +1,6 @@
-import { describe, it, expect, vi } from 'vitest'
+﻿import { describe, it, expect } from 'vitest'
 import { apiRequest } from '../../api/http'
-import type { RecipeLineDto, CreateRecipeRequest } from '../../api/types'
+import type { CategoryDto, ProductCompositeDto, RecipeLineDto, SupplyDto } from '../../api/types'
 
 describe('Módulo 2 - CH-M02-03: Administración de productos compuestos (recetas)', () => {
   it('CH-M02-03a: Debería listar todas las líneas de receta', async () => {
@@ -9,26 +9,66 @@ describe('Módulo 2 - CH-M02-03: Administración de productos compuestos (receta
   })
 
   it('CH-M02-03b: Debería crear una nueva línea de receta', async () => {
-    const input: CreateRecipeRequest = {
-      productId: 1,
-      supplyId: 1,
-      quantity: 100,
-    }
+    const cat = await apiRequest<CategoryDto>('/categories', {
+      method: 'POST',
+      body: { name: 'CatComp-' + Date.now(), description: 'Compuestos' },
+    })
+    const prod = await apiRequest<ProductCompositeDto>('/products', {
+      method: 'POST',
+      body: {
+        categoryId: cat.id,
+        name: 'Hamburguesa Doble ' + Date.now(),
+        description: 'Compuesto',
+        basePrice: 12000,
+        isComposite: true,
+        destinationArea: 'Cocina',
+        isActive: true,
+      },
+    })
+    const supply = await apiRequest<SupplyDto>('/supplies', {
+      method: 'POST',
+      body: {
+        code: 'SUP-REC-' + Date.now(),
+        name: 'Carne Molida ' + Date.now(),
+        unitBase: 'gr',
+        unitPurchase: 'kg',
+        conversionFactor: 1000,
+        unitCost: 8000,
+        stockCurrent: 5000,
+        minStock: 500,
+        isActive: true,
+      },
+    })
     const created = await apiRequest<RecipeLineDto>('/recipes', {
       method: 'POST',
-      body: input,
+      body: {
+        productId: prod.id,
+        supplyId: supply.id,
+        quantity: 200,
+      },
     })
-    expect(created).not.toBeNull()
-    expect(created.product_id).toBe(1)
-    expect(created.quantity).toBe(100)
-    // Cleanup: eliminar línea de receta
-    await apiRequest<void>(`/recipes/${created.id}`, { method: 'DELETE' })
+    expect(created.productId).toBe(prod.id)
+    expect(created.quantity).toBe(200)
   })
 
   it('CH-M02-03c: Debería listar recetas por producto', async () => {
-    const result = await apiRequest<RecipeLineDto[]>('/recipes/product/1', {
-      method: 'GET',
+    const cat = await apiRequest<CategoryDto>('/categories', {
+      method: 'POST',
+      body: { name: 'CatRecList-' + Date.now(), description: 'Compuestos' },
     })
+    const prod = await apiRequest<ProductCompositeDto>('/products', {
+      method: 'POST',
+      body: {
+        categoryId: cat.id,
+        name: 'Combo ' + Date.now(),
+        description: 'Compuesto',
+        basePrice: 15000,
+        isComposite: true,
+        destinationArea: 'Cocina',
+        isActive: true,
+      },
+    })
+    const result = await apiRequest<RecipeLineDto[]>(`/recipes/product/${prod.id}`, { method: 'GET' })
     expect(Array.isArray(result)).toBe(true)
   })
 })

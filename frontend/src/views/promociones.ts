@@ -1,7 +1,7 @@
-import { listPromotions, createPromotion } from '../api/promotions';
-import { el, renderEmpty, renderError, renderLoading, toast } from '../ui/dom';
+import { listPromotions, activatePromotion, deactivatePromotion } from '../api/promotions';
+import { el, renderEmpty, renderError, renderLoading, toast, errorMessage } from '../ui/dom';
 import { upsertRecord, getAll, markSynced } from '../db/index';
-import type { PromotionDto, CreatePromotionRequest } from '../api/types';
+import type { PromotionDto } from '../api/types';
 import type { PromotionRecord } from '../db/index';
 
 /** Configuración de promociones — CH-M02-05 (Could Have, RF-10). */
@@ -88,7 +88,7 @@ export async function renderPromociones(content: HTMLElement): Promise<void> {
     region.appendChild(el('div', { class: 'table-wrap' }, [table]));
   }
 
-  function buildPromotionRow(prom: PromotionDto, region: HTMLElement): HTMLElement {
+  function buildPromotionRow(prom: PromotionDto, _region: HTMLElement): HTMLElement {
     const tr = el('tr');
     tr.appendChild(el('td', { text: prom.name }));
     tr.appendChild(el('td', { text: prom.targetType }));

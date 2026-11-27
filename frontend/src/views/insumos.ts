@@ -1,5 +1,5 @@
-import { errorMessage, isOffline } from '../api/http';
-import { listSupplies, createSupply, updateSupply } from '../api/supplies';
+import { errorMessage } from '../api/http';
+import { listSupplies } from '../api/supplies';
 import { el, renderEmpty, renderError, renderLoading, toast } from '../ui/dom';
 
 /** Administración de insumos y materias primas — CH-M02-06 (Must Have, RF-25). */
@@ -55,7 +55,7 @@ function renderRegionContent(region: HTMLElement, supplies: any[]): void {
 }
 
 /** Construye una fila de insumo. */
-function buildSupplyRow(sup: any, region: HTMLElement): HTMLElement {
+function buildSupplyRow(sup: any, _region: HTMLElement): HTMLElement {
   const tr = el('tr');
   tr.appendChild(el('td', { text: sup.code }));
   tr.appendChild(el('td', { text: sup.name }));
