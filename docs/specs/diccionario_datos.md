@@ -290,9 +290,21 @@ Los estados se **persisten y serializan en JSON como códigos en inglés y mayú
 | `order_items.status` | `READY` | Listo para Servir | — |
 | `order_items.status` | `DELIVERED` | Entregado | — |
 | `order_items.status` | `CANCELLED` | Anulado | — |
+| `cash_shifts.status` | `OPEN` | Abierto | — |
+| `cash_shifts.status` | `CLOSED` | Cerrado | — |
+| `payments.payment_method` | `CASH_LCU` | Efectivo LCU | — |
+| `payments.payment_method` | `CASH_FC` | Efectivo Divisa | — |
+| `payments.payment_method` | `DEBIT_CARD` | Tarjeta Débito | — |
+| `payments.payment_method` | `CREDIT_CARD` | Tarjeta Crédito | — |
+| `payments.payment_method` | `TRANSFER` | Transferencia | — |
+| `payments.payment_method` | `MOBILE_PAYMENT` | Pago Móvil | — |
+| `void_invoices.inventory_action` | `REINTEGRATE` | Reintegrar | — |
+| `void_invoices.inventory_action` | `WASTE` | Merma | — |
+
+**Incorporación del Módulo 5:** las filas de `cash_shifts.status`, `payments.payment_method` y `void_invoices.inventory_action` sustituyen los literales en español del diccionario §6.1/§6.4/§6.5 (`MODULO5_BACKEND_SPEC.md §3.1/§11.2/§13`).
 
 **Reglas:**
-1. Persistencia: `@Enumerated(EnumType.STRING)` sobre `VARCHAR(20)`.
+1. Persistencia: `@Enumerated(EnumType.STRING)` sobre `VARCHAR(20)` en las columnas de M3/M4 y sobre la longitud propia de cada tabla en las columnas del Módulo 5 (`VARCHAR(30)` en `cash_shifts.status`/`void_invoices.inventory_action`, `VARCHAR(50)` en `payments.payment_method`).
 2. Serialización JSON: `@JsonValue` devuelve el nombre del enum ⇒ siempre `"OPEN"`, nunca `"Abierta"`.
 3. Deserialización: `@JsonCreator` estricto; un valor distinto de los códigos listados produce `400` (cuerpo o query param).
 4. Prohibido almacenar etiquetas en español en estas columnas. Cualquier cambio de etiqueta es solo de presentación y no requiere migración.
@@ -345,8 +357,8 @@ Los estados se **persisten y serializan en JSON como códigos en inglés y mayú
   - `initial_cash_lcu`: `DECIMAL(12,2)` | **NOT NULL, DEFAULT 0.00** | Fondo inicial de caja en moneda base (Bolívares / LCU).
   - `initial_cash_fc`: `DECIMAL(12,2)` | **NOT NULL, DEFAULT 0.00** | Fondo inicial de caja en divisas (USD/EUR).
   - `final_counted_cash`: `DECIMAL(12,2)` | **NULL** | Efectivo total contado al cierre durante el arqueo.
-  - `status`: `VARCHAR(30)` | **NOT NULL, DEFAULT 'Abierto'** | Estado del turno (`Abierto`, `Cerrado`).
-  - `updated_at`: `TIMESTAMP WITH TIME ZONE` | **NOT NULL, DEFAULT CURRENT_TIMESTAMP** | Marca de tiempo UTC de la última modificación del registro, fundamental para soportar la sincronización offline determinista por marcas de tiempo (RNF-01, RNF-09). Actualizada automáticamente ante cambios.
+  - `status`: `VARCHAR(30)` | **NOT NULL, DEFAULT 'OPEN'** | Estado del turno. Valores: `OPEN` (Abierto), `CLOSED` (Cerrado). Se persiste el código en inglés y mayúsculas (enum `CashShiftStatus`); la etiqueta en español es funcional y no se almacena. Ver §5.6 (`MODULO5_BACKEND_SPEC.md §3.1/§11.2`).
+  - `created_at` / `updated_at` / `sync_status` | — | **NOT NULL** | Heredados de `Auditable` por uniformidad con CH-M01-02 (RNF-01, RNF-09; `MODULO5_BACKEND_SPEC.md §11.19`). `updated_at` se actualiza automáticamente ante cambios.
 - **Relaciones (FK):**
   - `user_id` → `users(id)` | `ON DELETE RESTRICT` / `ON UPDATE CASCADE`
 
@@ -364,7 +376,8 @@ Los estados se **persisten y serializan en JSON como códigos en inglés y mayú
   - `total_amount`: `DECIMAL(12,2)` | **NOT NULL** | Monto total general de la factura.
   - `client_name`: `VARCHAR(150)` | **NOT NULL** | Nombre o razón social del facturado.
   - `client_tax_id`: `VARCHAR(30)` | **NOT NULL** | Cédula o RIF del cliente facturado.
-  - `updated_at`: `TIMESTAMP WITH TIME ZONE` | **NOT NULL, DEFAULT CURRENT_TIMESTAMP** | Marca de tiempo UTC de la última modificación del registro, fundamental para soportar la sincronización offline determinista por marcas de tiempo (RNF-01, RNF-09). Actualizada automáticamente ante cambios.
+  - `exchange_rate`: `DECIMAL(12,4)` | **NOT NULL** | Tasa de cambio (Bs/divisa) sellada en la emisión: snapshot de `system_config.exchange_rate` al cobrar, para auditabilidad de comprobantes inmutables (RN-07/RNF-06) y verificación LCU↔FC perpetua (RF-22). Columna incorporada por decisión ratificada por el usuario, 27-11-2026 (`MODULO5_BACKEND_SPEC.md §11.15/§12.5`, patrón M3 §11.12); no figuraba en el diccionario §6.2 original.
+  - `created_at` / `updated_at` / `sync_status` | — | **NOT NULL** | Heredados de `Auditable` por uniformidad con CH-M01-02 (RNF-01, RNF-09; `MODULO5_BACKEND_SPEC.md §11.19`). `updated_at` se actualiza automáticamente ante cambios.
 - **Relaciones (FK):**
   - `order_id` → `orders(id)` | `ON DELETE RESTRICT` / `ON UPDATE CASCADE`
   - `cash_shift_id` → `cash_shifts(id)` | `ON DELETE RESTRICT` / `ON UPDATE CASCADE`
@@ -378,6 +391,7 @@ Los estados se **persisten y serializan en JSON como códigos en inglés y mayú
   - `quantity`: `INTEGER` | **NOT NULL** | Cantidad facturada.
   - `unit_price`: `DECIMAL(12,2)` | **NOT NULL** | Precio unitario aplicado.
   - `subtotal`: `DECIMAL(12,2)` | **NOT NULL** | Subtotal de la línea (`quantity * unit_price`).
+  - `created_at` / `updated_at` / `sync_status` | — | **NOT NULL** | Heredados de `Auditable` por uniformidad con CH-M01-02 (RNF-01, RNF-09; `MODULO5_BACKEND_SPEC.md §11.19`). La tabla no los listaba originalmente.
 - **Relaciones (FK):**
   - `invoice_id` → `invoices(id)` | `ON DELETE CASCADE` / `ON UPDATE CASCADE`
 
@@ -386,7 +400,7 @@ Los estados se **persisten y serializan en JSON como códigos en inglés y mayú
 - **Columnas:**
   - `id`: `SERIAL` / `INTEGER` | **PK, NOT NULL** | Identificador único autoincremental del pago.
   - `invoice_id`: `INTEGER` | **FK, NOT NULL** | Factura liquidada (`invoices.id`).
-  - `payment_method`: `VARCHAR(50)` | **NOT NULL** | Método de pago (`Efectivo LCU`, `Efectivo Divisa`, `Tarjeta Débito`, `Tarjeta Crédito`, `Transferencia`, `Pago Móvil`).
+  - `payment_method`: `VARCHAR(50)` | **NOT NULL** | Método de pago. Se persiste el código en inglés y mayúsculas (enum `PaymentMethod`); la etiqueta en español es funcional y no se almacena. Valores: `CASH_LCU` (Efectivo LCU), `CASH_FC` (Efectivo Divisa), `DEBIT_CARD` (Tarjeta Débito), `CREDIT_CARD` (Tarjeta Crédito), `TRANSFER` (Transferencia), `MOBILE_PAYMENT` (Pago Móvil). Ver §5.6 (`MODULO5_BACKEND_SPEC.md §3.1/§11.2`).
   - `amount_paid_lcu`: `DECIMAL(12,2)` | **NOT NULL, DEFAULT 0.00** | Monto pagado expresado en moneda base (LCU).
   - `amount_paid_fc`: `DECIMAL(12,2)` | **NOT NULL, DEFAULT 0.00** | Monto pagado expresado en divisa extranjera (FC).
   - `reference_number`: `VARCHAR(100)` | **NULL** | Número de referencia de transacción bancaria o pago móvil.
@@ -394,6 +408,7 @@ Los estados se **persisten y serializan en JSON como códigos en inglés y mayú
   - `change_given_fc`: `DECIMAL(12,2)` | **NOT NULL, DEFAULT 0.00** | Vuelto entregado en divisa (FC).
   - `created_at`: `TIMESTAMP WITH TIME ZONE` | **NOT NULL, DEFAULT CURRENT_TIMESTAMP** | Marca de tiempo UTC del procesamiento del pago.
   - `updated_at`: `TIMESTAMP WITH TIME ZONE` | **NOT NULL, DEFAULT CURRENT_TIMESTAMP** | Marca de tiempo UTC de la última modificación del registro, fundamental para soportar la sincronización offline determinista por marcas de tiempo (RNF-01, RNF-09). Actualizada automáticamente ante cambios.
+  - `sync_status`: `VARCHAR(20)` | **NOT NULL, DEFAULT 'PENDING'** | Estado de sincronización, heredado de `Auditable` por uniformidad con CH-M01-02 (RNF-01, RNF-09; `MODULO5_BACKEND_SPEC.md §11.19`). La tabla no lo listaba originalmente.
 - **Relaciones (FK):**
   - `invoice_id` → `invoices(id)` | `ON DELETE RESTRICT` / `ON UPDATE CASCADE`
 
@@ -404,8 +419,10 @@ Los estados se **persisten y serializan en JSON como códigos en inglés y mayú
   - `invoice_id`: `INTEGER` | **FK, NOT NULL** | Factura anulada (`invoices.id`).
   - `user_id`: `INTEGER` | **FK, NOT NULL** | Administrador autorizador (`users.id`).
   - `reason`: `TEXT` | **NOT NULL** | Justificación detallada de la anulación en español.
-  - `inventory_action`: `VARCHAR(30)` | **NOT NULL** | Acción ejecutada sobre el stock (`reintegrate` para devolver al inventario o `waste` para registrar como merma).
+  - `inventory_action`: `VARCHAR(30)` | **NOT NULL** | Acción ejecutada sobre el stock. Se persiste el código en inglés y mayúsculas (enum `InventoryAction`); la etiqueta en español es funcional y no se almacena. Valores: `REINTEGRATE` (reintegrar al inventario), `WASTE` (registrar como merma). Ver §5.6 (`MODULO5_BACKEND_SPEC.md §3.1/§11.2`).
+  - `sequential_number`: `VARCHAR(50)` | **NOT NULL, UNIQUE** | Número correlativo de la nota de anulación, formato `ANU-%06d` (`ANU-000001`, …): serie propia independiente de `FAC-`, única, consecutiva y sin saltos (RF-35/RN-03), asignada por el servidor con bloqueo pesimista + `UNIQUE` de respaldo (restricción `uk_void_invoices_sequential_number`). Columna incorporada por decisión ratificada por el usuario, 27-11-2026 (`MODULO5_BACKEND_SPEC.md §11.16/§12.3`, patrón M3 §11.12); no figuraba en el diccionario §6.5 original.
   - `created_at`: `TIMESTAMP WITH TIME ZONE` | **NOT NULL, DEFAULT CURRENT_TIMESTAMP** | Marca de tiempo UTC de la anulación.
+  - `updated_at` / `sync_status` | — | **NOT NULL** | Heredados de `Auditable` por uniformidad con CH-M01-02 (RNF-01, RNF-09; `MODULO5_BACKEND_SPEC.md §11.19`). La tabla no los listaba originalmente.
 - **Relaciones (FK):**
   - `invoice_id` → `invoices(id)` | `ON DELETE RESTRICT` / `ON UPDATE CASCADE`
   - `user_id` → `users(id)` | `ON DELETE RESTRICT` / `ON UPDATE CASCADE`
@@ -423,6 +440,7 @@ Los estados se **persisten y serializan en JSON como códigos en inglés y mayú
   - `iva_percentage`: `DECIMAL(5,2)` | **NOT NULL, DEFAULT 16.00** | Porcentaje de alícuota general de IVA.
   - `igtf_percentage`: `DECIMAL(5,2)` | **NOT NULL, DEFAULT 3.00** | Porcentaje de alícuota de IGTF sobre divisas.
   - `updated_at`: `TIMESTAMP WITH TIME ZONE` | **NOT NULL, DEFAULT CURRENT_TIMESTAMP** | Marca de tiempo UTC de última actualización de parámetros.
+  - `created_at` / `sync_status` | — | **NOT NULL** | Heredados de `Auditable` por uniformidad con CH-M01-02 (RNF-01, RNF-09; `MODULO5_BACKEND_SPEC.md §11.19`). La tabla no los listaba originalmente.
 
 ---
 
@@ -437,7 +455,7 @@ Los estados se **persisten y serializan en JSON como códigos en inglés y mayú
    - **RN-02:** El cálculo de `igtf_amount` en la tabla `invoices` se aplicará exclusivamente sobre los montos liquidados en métodos de pago de divisas en efectivo.
    - **RN-03:** El campo `sequential_number` de la tabla `invoices` cuenta con restricción `UNIQUE` para garantizar la correlatividad estricta sin duplicados.
    - **RN-06:** La relación uno a uno lógica entre una mesa activa (`"tables"`) y su comanda abierta (`orders`) es garantizada por el modelo operativo donde `orders.status` permanece como `OPEN` o `SENT` hasta su cobro o anulación. La verificación se ejecuta en la capa de servicio con bloqueo pesimista sobre la fila de la mesa (H2 no soporta índices únicos parciales).
-   - **RN-08:** Todo proceso de inserción en `invoices` y `payments` exige la existencia de un registro previo en `cash_shifts` con `status = 'Abierto'` para el cajero en sesión.
+   - **RN-08:** Todo proceso de inserción en `invoices` y `payments` exige la existencia de un registro previo en `cash_shifts` con `status = 'OPEN'` (Abierto; ver §5.6) para el cajero en sesión.
 
 3. **Alcance diferido del Módulo 3:**
    - La tabla `reservations` descrita en §2.4 **no se implementa** en la Fase 3.1. Solo se admite marcar una mesa como `RESERVED` manualmente mediante `PATCH /api/tables/{id}/status`. El ciclo formal de reservas (vigencia, titular, conversión a comanda, liberación automática) queda pendiente para una fase posterior.

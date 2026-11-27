@@ -144,3 +144,55 @@ Antes de dar por terminado cualquier módulo o hacer commit:
 * No implementar reservas ni deducción de stock en el cliente: el backend es la autoridad de inventario (RF-09/RN-05).
 * No usar `tableNumber` de los DTO del KDS en types compartidos con `tableNumberIdentifier` de M3: claves distintas para el mismo dato (`numberIdentifier`), ver §11.12 de la especificación.
 * La cola de impresión no existe en esta fase: no construir UI de impresión térmica contra el backend (§11.1 de la especificación).
+
+---
+
+## 8. Contrato del Módulo 5 — Caja, Precuenta, Pagos y Facturación (v1.0)
+
+**Fuente de verdad:** `docs/specs/MODULO5_BACKEND_SPEC.md`. Esta sección es un resumen operativo para el frontend; ante cualquier duda, prevalece la especificación del módulo.
+
+> **Derogación legacy:** esta sección **sustituye y deroga** las tablas legacy `facturas_venta`, `pagos_factura` y `parametros_sistema` (entidades `FacturaVenta`/`PagoFactura`/`ParametroSistema` eliminadas del backend, especificación §2.10). Ningún tipo de `types.ts`, store de IndexedDB ni cliente API debe modelar esas tablas: la fuente de verdad de caja/facturación son las tablas `cash_shifts`, `invoices`, `invoice_details`, `payments`, `void_invoices` y `system_config` expuestas por los endpoints de §8.1.
+
+**Propiedades nuevas (todas `camelCase`):** `initialCashLcu`, `initialCashFc`, `finalCountedCash`, `openedAt`, `closedAt`, `expectedCashLcu`, `expectedCashFc`, `difference`, `differenceLabel`, `summary`; `paymentMethod`, `paymentMethodLabel`, `amountPaidLcu`, `amountPaidFc`, `referenceNumber`, `changeGivenLcu`, `changeGivenFc`; `sequentialNumber` (`FAC-NNNNNN`), `noteSequentialNumber` (`ANU-NNNNNN`, nota de anulación), `emissionDate`, `subtotal`, `taxAmount`, `igtfAmount`, `totalAmount`, `clientName`, `clientTaxId`, `exchangeRate` (en `system_config` como tasa vigente y en facturas como **tasa sellada en la emisión**, solo lectura), `voided`, `voidReason`, `voidInventoryAction`, `voidedAt`, `voidedByUserId`; `companyName`, `companyTaxId`, `ivaPercentage`, `igtfPercentage`; en precuenta: `taxRate`, `igtfRate`, `subtotalFc`, `taxAmountFc`, `totalAmountFc`, `company`, `modifiersTotal`.
+
+### 8.1 Endpoints
+
+| Método | Ruta | Roles permitidos | Notas para el frontend |
+| :--- | :--- | :--- | :--- |
+| POST | `/api/cash-shifts` | cashier, admin | Body `{ initialCashLcu?, initialCashFc? }` (default 0.00); `userId` implícito del token; **409** `"Ya tiene un turno de caja abierto"` |
+| GET | `/api/cash-shifts?userId=&status=` | admin (todos), cashier (solo propios) | `status`: `OPEN` \| `CLOSED`; **cashier** ve solo sus turnos (403 si filtra un `userId` ajeno); orden `openedAt` DESC |
+| GET | `/api/cash-shifts/active` | cashier, admin | Turno abierto del usuario actual; **404** `"No tiene un turno de caja abierto"`; incluye `summary` de cobros |
+| GET | `/api/cash-shifts/{id}` | admin, cashier (propio) | Detalle con `summary` (excluye facturas anuladas); 403 si el turno es ajeno y el rol es cashier |
+| POST | `/api/cash-shifts/{id}/close` | cashier (propio), admin | Body `{ finalCountedCash }` = efectivo contado **en Bs**; devuelve el acta: `expectedCashLcu`, `expectedCashFc` (informativo), `difference`, `differenceLabel` (`Sobrante`/`Faltante`/`Cuadrado`); **409** si ya cerrado (el acta es inmutable) |
+| POST | `/api/orders/{id}/prebill` | cashier, admin | **Idempotente**: 201 nueva (`OPEN`/`SENT`→`PREBILL`, mesa→`TO_BILL`) / 200 si ya `PREBILL`. Devuelve subtotal, `taxAmount`, `igtfAmount = 0.00` con `igtfRate` informativo, `totalAmount` y equivalentes FC (`subtotalFc`, `taxAmountFc`, `totalAmountFc`), líneas por ítem no anulado y `company` de `system_config` |
+| POST | `/api/orders/{id}/payments` | cashier, admin | **RN-08**: ambos roles exigen su turno `OPEN` (409 `"No tiene un turno de caja abierto"`). La comanda debe estar `PREBILL` (409 si `OPEN`/`SENT`: primero llamar a `/prebill`). Body según §8.2; respuesta `InvoiceResponse` con `sequentialNumber` asignado y `exchangeRate` sellada (ambos solo lectura) |
+| GET | `/api/invoices?cashShiftId=&orderId=` | admin, cashier (turnos propios) | Orden `emissionDate` DESC; cashier no ve facturas de otros turnos |
+| GET | `/api/invoices/{id}` | admin, cashier (turnos propios) | Incluye `details[]`, `payments[]`, `exchangeRate` (tasa sellada en la emisión, solo lectura) y estado de anulación (`voided`, `noteSequentialNumber`, `voidReason`, `voidInventoryAction`, `voidedAt`) |
+| POST | `/api/invoices/{id}/void` | **solo admin** | Body `{ "reason", "inventoryAction": "REINTEGRATE" \| "WASTE" }` (motivo obligatorio); **409** `"La factura ya está anulada"`; emite la nota de anulación y devuelve `noteSequentialNumber` (`ANU-NNNNNN`, serie propia asignada por el servidor igual que `FAC-`); `REINTEGRATE` devuelve stock al inventario, `WASTE` registra merma de auditoría; la comanda NO se reabre ni la mesa se reocupa |
+| GET | `/api/system-config` | todos (autenticado) | `{ companyName, companyTaxId, address, phone, logoPath, exchangeRate, ivaPercentage, igtfPercentage, updatedAt }`; base de tasas para mostrar montos |
+| PUT | `/api/system-config` | **solo admin** | Actualiza la fila única (seeder `id=1`); aplica a cobros subsiguientes; facturas emitidas no se recalculan |
+| PATCH | `/api/orders/{id}/status` con `status = "PAID"` | — | **DEROGADO**: responde **409** `"El cobro de la comanda se realiza mediante el registro de pagos"`; el único camino a `PAID` es `POST /api/orders/{id}/payments` |
+
+### 8.2 Reglas de cliente obligatorias
+
+1. **Numeración servidoreside:** `sequentialNumber` (`FAC-NNNNNN`, RN-03) lo asigna el backend bajo control de concurrencia, y la nota de anulación emite su propio correlativo `noteSequentialNumber` (`ANU-NNNNNN`, serie propia ratificada por el usuario). El cliente solo muestra los valores devueltos en las respuestas de cobro y anulación; **nunca** los genera, envía ni edita (RF-24 «no editable», RN-03 «por cada serie»).
+2. **No recalcular impuestos en el cliente:** `subtotal`, `taxAmount`, `igtfAmount`, `totalAmount` y equivalentes FC del backend son la única verdad (RF-22). Mostrar tal cual; el desglose de la precuenta ya excluye ítems anulados.
+3. **IGTF solo sobre `CASH_FC` (RN-02):** el servidor calcula el IGTF (en Bs) exclusivamente sobre el efectivo en divisas del request y lo cobra aparte en Bs. Prohibido aplicarlo en el cliente o sobre otros métodos. La precuenta llega con `igtfAmount = 0.00` y `igtfRate` informativo: mostrar la alícuota, no un monto.
+4. **Flujo de caja obligatorio:** abrir turno (`POST /cash-shifts`) → precuenta (mesa `TO_BILL`) → cobro (`POST /payments`). Todo cobro exige turno `OPEN` del usuario autenticado, **también para admin** (RN-08).
+5. **Métodos de pago en código inglés:** `CASH_LCU`, `CASH_FC`, `DEBIT_CARD`, `CREDIT_CARD`, `TRANSFER`, `MOBILE_PAYMENT`. Montos coherentes por método: `CASH_LCU` ⇒ `amountPaidLcu > 0` (sin `amountPaidFc`); `CASH_FC` ⇒ `amountPaidFc > 0` (sin `amountPaidLcu`); electrónicos ⇒ `amountPaidLcu > 0` + `referenceNumber` obligatorio (RF-23). Máx. 10 pagos por cobro.
+6. **El vuelto lo calcula el servidor** y lo registra en el **último pago en efectivo** (`changeGivenLcu`/`changeGivenFc`). El cliente solo puede pedir la moneda del cambio con `changeCurrency: "LCU" | "FC"` (opcional; default: la moneda del último efectivo). 409 `"El vuelto excede el efectivo entregado"` si no es cubrible.
+7. **Cliente facturado:** `clientName`/`clientTaxId` opcionales en el cobro; el backend resuelve request → comanda → `"Consumidor final"`/`"-"`. No bloquear el cobro en el cliente por datos fiscales vacíos.
+8. **Estados y etiquetas:** comparar solo códigos en inglés (`OPEN`, `CLOSED`, `PAID`…); `statusLabel`/`paymentMethodLabel` solo para mostrar.
+9. **PATCH y CORS:** `PATCH` ya está permitido por el backend (M3 §11.15). El cobro usa `POST`; el cambio de parámetros usa `PUT /api/system-config`. Si un preflight falla, reportarlo a `@backend` (no improvisar rutas alternativas).
+10. **Errores:** cuerpo uniforme `{ "error": "mensaje en español" }`; mostrarlo tal cual. Literales clave de caja: `"Ya tiene un turno de caja abierto"`, `"No tiene un turno de caja abierto"`, `"La comanda debe estar en estado PREBILL antes del cobro"`, `"El monto pagado no cubre el total adeudado"`, `"El vuelto excede el efectivo entregado"`, `"El número de referencia es obligatorio para pagos electrónicos"`, `"No se puede cobrar: existen ítems pendientes o en preparación"` (RN-01), `"La factura ya está anulada"`.
+11. **Caja 100 % online:** turnos, precuenta, cobros, facturas y anulación NO operan offline ni se encolan; el lote `POST /api/orders/sync` (M3) sigue rechazando comandas en `PREBILL`/`PAID`. El modo offline de M3 solo cubre la captura del mesonero.
+
+### 8.3 Prohibiciones
+
+* **No enviar `sequentialNumber`, `noteSequentialNumber`, `emissionDate` ni `exchangeRate`** en ningún request (server-side, RN-03; el DTO del cobro no los acepta — la tasa de cada factura la sella el servidor desde `system_config`, §11.15 del spec).
+* **No editar ni eliminar facturas:** no existen endpoints `PUT`/`DELETE` de `/api/invoices` (RN-07/RNF-06). Toda corrección es `POST /api/invoices/{id}/void`, exclusiva del admin; la comanda cobrada y la mesa liberada **no** se reabren.
+* **No implementar cobro, impuestos, IGTF, arqueo ni correlativos en el cliente:** el backend es la autoridad de liquidación (RF-22/RF-23; fórmulas y ejemplo numérico en §6 del spec). El cliente captura montos entregados y muestra resultados.
+* **No enviar `status = "PAID"`** por `PATCH /api/orders/{id}/status` (derogado, 409); tampoco `changeGivenLcu`/`changeGivenFc`, `voided`, `expectedCashLcu` ni `difference` (todos derivados/solo lectura).
+* **No usar etiquetas en español para comparar** (`"Efectivo Divisa"`, `"Cerrado"`, `"Reintegrar"`): siempre códigos (`CASH_FC`, `CLOSED`, `REINTEGRATE`).
+* **No consumir las tablas legacy** `facturas_venta`, `pagos_factura`, `parametros_sistema`: derogadas por esta sección (ver nota inicial).
+* **No implementar verificación bancaria de `referenceNumber`:** la conciliación de referencias es manual (límite del docx §1.2); el cliente solo exige el campo según el método.
