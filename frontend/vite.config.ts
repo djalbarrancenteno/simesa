@@ -26,7 +26,12 @@ const apiProxy: Record<string, ProxyOptions> = {
 }
 
 export default defineConfig({
-  test: { setupFiles: ['./src/tests/setup.ts'] },
+  test: {
+    setupFiles: ['./src/tests/setup.ts'],
+    // M5: las suites de caja comparten la fila única de system_config y los
+    // turnos del backend real; se ejecutan en secuencia para evitar carreras.
+    fileParallelism: false,
+  },
   server: {
     host: '0.0.0.0',
     proxy: apiProxy,

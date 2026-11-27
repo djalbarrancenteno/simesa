@@ -12,22 +12,30 @@
  *  - Módulo 2: espejos de catálogo e inventario (`categories`…`purchase_details`).
  *  - Módulo 3 (CH-M03-08): espejos de `sectors` y `tables`, y cola de comandas
  *    offline en `orders` con clave `clientUuid` y `syncStatus` por registro.
+ *  - Módulo 4 (CH-M04): espejo de `preparation_areas`, caché de la cola KDS y
+ *    cola de acciones de despacho pendientes.
+ *  - Módulo 5: caché SOLO LECTURA de caja (`system_config` fila única id=1,
+ *    `cash_shifts` turno activo, `invoices_cache` historial) para resiliencia
+ *    ante microcortes; la emisión fiscal exige conexión (caja 100 % online).
  *
  * Sin dependencias externas: wrappers propios sobre la API IndexedDB.
  */
 import type {
   AreaType,
+  CashShiftDto,
+  InvoiceDto,
   ItemStatus,
   KdsQueueOrderDto,
   OrderStatus,
   PreparationAreaDto,
   Role,
   SyncStatus,
+  SystemConfigDto,
   TableStatus,
 } from '../api/types';
 
 export const DB_NAME = 'simesa-db';
-export const DB_VERSION = 3;
+export const DB_VERSION = 4;
 
 export const STORE_ROLES = 'roles';
 export const STORE_USERS = 'users';
@@ -56,6 +64,14 @@ export const STORE_PREPARATION_AREAS = 'preparation_areas';
 export const STORE_KDS_QUEUE_CACHE = 'kds_queue_cache';
 /** Acciones KDS encoladas mientras no hay conexión (PATCH mínimo `{ status }`). */
 export const STORE_KDS_PENDING_ACTIONS = 'kds_pending_actions';
+
+/* ---------------------- Módulo 5: caché de caja (solo lectura) ---------------------- */
+/** Fila única de parámetros fiscales y tasa BCV (siempre con id: 1). */
+export const STORE_SYSTEM_CONFIG = 'system_config';
+/** Último turno de caja activo conocido (solo el OPEN más reciente). */
+export const STORE_CASH_SHIFTS = 'cash_shifts';
+/** Historial de facturas cacheado para resiliencia ante microcortes. */
+export const STORE_INVOICES_CACHE = 'invoices_cache';
 
 /** Última sincronización de un store (epoch ms UTC). */
 export interface SyncMeta {
@@ -299,6 +315,21 @@ export interface KdsPendingActionRecord {
   queuedAt: number;
 }
 
+/* ---------------------- Módulo 5: registros de caché de caja ---------------------- */
+
+/** Fila única de configuración cacheada (se persiste SIEMPRE con `id: 1`). */
+export interface SystemConfigCacheRecord extends SystemConfigDto {
+  id: number;
+  /** epoch ms UTC del instante en que se guardó. */
+  cachedAt: number;
+}
+
+/** Turno de caja activo cacheado (DTO del backend tal cual). */
+export type CashShiftCacheRecord = CashShiftDto;
+
+/** Factura cacheada (DTO del backend tal cual). */
+export type InvoiceCacheRecord = InvoiceDto;
+
 /* --------------------------- Conexión / upgrade ------------------------- */
 
 let dbPromise: Promise<IDBDatabase> | null = null;
@@ -370,6 +401,16 @@ export function openDb(): Promise<IDBDatabase> {
       }
       if (!db.objectStoreNames.contains(STORE_KDS_PENDING_ACTIONS)) {
         db.createObjectStore(STORE_KDS_PENDING_ACTIONS, { keyPath: 'id', autoIncrement: true });
+      }
+      // Módulo 5: caché de solo lectura para caja (config, turno activo, facturas).
+      if (!db.objectStoreNames.contains(STORE_SYSTEM_CONFIG)) {
+        db.createObjectStore(STORE_SYSTEM_CONFIG, { keyPath: 'id' });
+      }
+      if (!db.objectStoreNames.contains(STORE_CASH_SHIFTS)) {
+        db.createObjectStore(STORE_CASH_SHIFTS, { keyPath: 'id' });
+      }
+      if (!db.objectStoreNames.contains(STORE_INVOICES_CACHE)) {
+        db.createObjectStore(STORE_INVOICES_CACHE, { keyPath: 'id' });
       }
     };
     request.onsuccess = () => {
@@ -684,4 +725,69 @@ export async function deleteKdsAction(id: number): Promise<void> {
   const transaction = db.transaction(STORE_KDS_PENDING_ACTIONS, 'readwrite');
   transaction.objectStore(STORE_KDS_PENDING_ACTIONS).delete(id);
   await txDone(transaction);
+}
+
+/* ---------------------- Módulo 5: caché de caja (solo lectura) ---------------------- */
+
+/**
+ * Persiste la configuración fiscal como fila única `id: 1`. Se usa `put` directo
+ * (sin `withUtcTimestamps`) para no contaminar los DTOs del backend con marcas
+ * locales: la caché solo sirve para re-lectura en microcortes.
+ */
+export async function saveSystemConfigCache(config: SystemConfigDto): Promise<void> {
+  const db = await openDb();
+  const transaction = db.transaction(STORE_SYSTEM_CONFIG, 'readwrite');
+  transaction.objectStore(STORE_SYSTEM_CONFIG).put(
+    { ...config, id: 1, cachedAt: Date.now() } satisfies SystemConfigCacheRecord,
+  );
+  await txDone(transaction);
+}
+
+/** Configuración fiscal cacheada, si existe. */
+export async function getSystemConfigCache(): Promise<SystemConfigCacheRecord | undefined> {
+  return getRecord<SystemConfigCacheRecord>(STORE_SYSTEM_CONFIG, 1);
+}
+
+/**
+ * Guarda el turno activo del usuario (solo si `status === 'OPEN'`): el store
+ * mantiene siempre un único registro (clear + put) para no cachear turnos vencidos.
+ */
+export async function saveActiveCashShiftCache(shift: CashShiftDto): Promise<void> {
+  if (shift.status !== 'OPEN') return;
+  const db = await openDb();
+  const transaction = db.transaction(STORE_CASH_SHIFTS, 'readwrite');
+  const store = transaction.objectStore(STORE_CASH_SHIFTS);
+  store.clear();
+  store.put(shift satisfies CashShiftCacheRecord);
+  await txDone(transaction);
+}
+
+/**
+ * Último turno activo cacheado (el OPEN más reciente), si existe.
+ * Aislamiento por operador (hallazgo B-1): cuando se pasa `userId` solo se
+ * resuelven turnos de ESE usuario, para que en una tablet compartida un cajero
+ * que inicie sesión durante un microcorte no vea el resumen financiero del
+ * turno cacheado del operador anterior.
+ */
+export async function getActiveCashShiftCache(userId?: number): Promise<CashShiftDto | undefined> {
+  const records = await getAll<CashShiftDto>(STORE_CASH_SHIFTS);
+  const open = records
+    .filter((record) => record.status === 'OPEN' && (userId === undefined || record.userId === userId))
+    .sort((a, b) => Date.parse(b.openedAt) - Date.parse(a.openedAt));
+  return open[0];
+}
+
+/** Reemplaza el historial de facturas cacheado (fuente: backend). */
+export async function saveInvoicesCache(invoices: InvoiceDto[]): Promise<void> {
+  const db = await openDb();
+  const transaction = db.transaction(STORE_INVOICES_CACHE, 'readwrite');
+  const store = transaction.objectStore(STORE_INVOICES_CACHE);
+  store.clear();
+  for (const invoice of invoices) store.put(invoice satisfies InvoiceCacheRecord);
+  await txDone(transaction);
+}
+
+/** Historial de facturas cacheado (resiliencia ante microcortes). */
+export async function listInvoicesCache(): Promise<InvoiceDto[]> {
+  return getAll<InvoiceDto>(STORE_INVOICES_CACHE);
 }

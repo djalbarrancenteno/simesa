@@ -145,6 +145,10 @@ export async function renderComanda(content: HTMLElement, params: string[]): Pro
       prebillBtn.addEventListener('click', () => void patchStatus(order, 'PREBILL'));
       actions.appendChild(prebillBtn);
     }
+    if (order.status === 'PREBILL') {
+      // (M5) Enlace directo al panel de cobro de Caja.
+      actions.appendChild(el('a', { class: 'btn btn-primary', href: `#/caja/${order.id}`, text: 'Ir a Caja a cobrar' }));
+    }
     if (editable) {
       const transferBtn = el('button', { class: 'btn btn-ghost', type: 'button', text: 'Trasladar' });
       transferBtn.addEventListener('click', () => openTransferDialog(order));

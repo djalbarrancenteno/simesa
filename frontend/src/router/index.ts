@@ -1,6 +1,5 @@
 import type { Role } from '../api/types';
 import { getCurrentUser } from '../auth/session';
-import { renderInDevelopment } from '../views/inDevelopment';
 import { renderLogin } from '../views/login';
 import { renderNotAuthorized } from '../views/notAuthorized';
 import { renderPanel } from '../views/panel';
@@ -18,6 +17,7 @@ import { renderAjustesInventario } from '../views/ajustes-inventario';
 import { renderSalon } from '../views/salon';
 import { renderComanda } from '../views/comanda';
 import { renderKds } from '../views/kds';
+import { renderCaja } from '../views/caja';
 import { renderAreasPreparacion } from '../views/areas-preparacion';
 import { buildShell } from '../views/shell';
 import { updateNetworkIndicators } from '../ui/dom';
@@ -77,7 +77,7 @@ const routes: Record<string, RouteDef> = {
   caja: {
     section: 'caja',
     roles: ['admin', 'cashier'],
-    render: (content) => renderInDevelopment(content, 'Caja y Facturación'),
+    render: (content, params) => renderCaja(content, params),
   },
 };
 

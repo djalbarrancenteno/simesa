@@ -979,3 +979,97 @@ a {
   font-weight: 700;
   color: var(--success-600);
 }
+
+/* --------------------- Módulo 5: Caja y Facturación (comprobantes) --------------------- */
+
+.receipt {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-width: 560px;
+}
+
+.receipt-company {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  border-bottom: 1px dashed var(--ink-200, #ccc);
+  padding-bottom: 8px;
+  margin-bottom: 4px;
+}
+
+.receipt-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+}
+
+.receipt-total {
+  font-size: 1.15rem;
+  font-weight: 700;
+}
+
+.receipt .table-wrap {
+  max-height: 220px;
+}
+
+/* Impresión web estándar: solo el área de impresión (#print-area) es visible. */
+@media print {
+  body * {
+    visibility: hidden;
+  }
+
+  #print-area {
+    visibility: visible;
+    position: absolute;
+    inset: 0;
+    background: #fff;
+    color: #000;
+    font-family: "Courier New", Courier, monospace;
+    font-size: 12px;
+    padding: 8px;
+  }
+
+  #print-area .print-title {
+    font-size: 14px;
+    font-weight: 700;
+    text-align: center;
+    margin-bottom: 8px;
+  }
+
+  #print-area .receipt,
+  #print-area .receipt-company {
+    display: block;
+    max-width: none;
+  }
+
+  #print-area .receipt-company {
+    border-bottom: 1px dashed #000;
+    padding-bottom: 6px;
+    margin-bottom: 8px;
+  }
+
+  #print-area .receipt-row {
+    display: flex;
+    justify-content: space-between;
+  }
+
+  #print-area .receipt-total {
+    font-size: 13px;
+  }
+
+  #print-area table {
+    width: 100%;
+    border-collapse: collapse;
+  }
+
+  #print-area th,
+  #print-area td {
+    border: none;
+    border-bottom: 1px solid #000;
+    padding: 2px 4px;
+    text-align: left;
+    font-size: 11px;
+  }
+}

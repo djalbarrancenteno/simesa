@@ -65,7 +65,7 @@ export const NAV_SECTIONS: readonly NavSection[] = [
     label: 'Caja',
     href: '#/caja',
     roles: ['admin', 'cashier'],
-    status: 'planned',
-    description: 'Turnos, cobros y facturación (Módulo 5).',
+    status: 'available',
+    description: 'Turnos de caja, cobros multimoneda y facturación (Módulo 5).',
   },
 ];

@@ -598,3 +598,250 @@ export interface KdsNotificationDto {
   readyItemsCount: number;
   readyItemNames: string[];
 }
+
+/* ------------------------------ Módulo 5: Caja, Facturación y Cierre de Turno ------------------------------ */
+
+/** Estado del ciclo de vida de un turno de caja (código serializado, en inglés mayúsculas). */
+export type CashShiftStatus = 'OPEN' | 'CLOSED';
+
+/** Estados válidos de un turno de caja (CashShiftStatus.java). */
+export const CASH_SHIFT_STATUSES: readonly CashShiftStatus[] = ['OPEN', 'CLOSED'];
+
+/** Métodos de pago del cobro (código serializado, en inglés mayúsculas). */
+export type PaymentMethod =
+  | 'CASH_LCU'
+  | 'CASH_FC'
+  | 'DEBIT_CARD'
+  | 'CREDIT_CARD'
+  | 'TRANSFER'
+  | 'MOBILE_PAYMENT';
+
+/** Métodos de pago válidos (PaymentMethod.java). */
+export const PAYMENT_METHODS: readonly PaymentMethod[] = [
+  'CASH_LCU',
+  'CASH_FC',
+  'DEBIT_CARD',
+  'CREDIT_CARD',
+  'TRANSFER',
+  'MOBILE_PAYMENT',
+];
+
+/** Acción de inventario de la anulación de factura (código serializado, en inglés). */
+export type InventoryAction = 'REINTEGRATE' | 'WASTE';
+
+/** Acciones de inventario válidas de una anulación (InventoryAction.java). */
+export const INVENTORY_ACTIONS: readonly InventoryAction[] = ['REINTEGRATE', 'WASTE'];
+
+/**
+ * Resumen de cobros de un turno de caja. Todos los agregados se calculan sobre
+ * las facturas NO anuladas del turno (reversión de ingresos por consulta, §6.5)
+ * y son calculados SIEMPRE por el servidor: el cliente jamás los reconstruye.
+ */
+export interface CashShiftSummaryDto {
+  invoicesCount: number;
+  voidedInvoicesCount: number;
+  totalInvoicedLcu: number;
+  cashPaidLcu: number;
+  cashPaidFc: number;
+  changeGivenLcu: number;
+  changeGivenFc: number;
+  igtfCollectedLcu: number;
+  electronicTotalLcu: number;
+  expectedCashLcu: number;
+  expectedCashFc: number;
+}
+
+/**
+ * Turno de caja (acta de arqueo incluida cuando aplique).
+ * `expectedCashLcu`/`expectedCashFc`/`difference`/`differenceLabel`/`summary`/
+ * `finalCountedCash`/`closedAt` son `null` salvo cuando aplique. La fórmula del
+ * arqueo es del servidor: apertura + efectivo cobrado − vueltos + IGTF (solo LCU).
+ * `difference` positivo = Sobrante, negativo = Faltante, 0 = Cuadrado; el acta
+ * de un turno cerrado es INMUTABLE (re-cierre ⇒ 409).
+ */
+export interface CashShiftDto {
+  id: number;
+  userId: number;
+  userFullName: string;
+  openedAt: string;
+  closedAt: string | null;
+  initialCashLcu: number;
+  initialCashFc: number;
+  finalCountedCash: number | null;
+  status: CashShiftStatus;
+  statusLabel: string;
+  expectedCashLcu: number | null;
+  expectedCashFc: number | null;
+  difference: number | null;
+  differenceLabel: string | null;
+  summary: CashShiftSummaryDto | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** Cuerpo de POST /cash-shifts: el `userId` NUNCA viaja (se resuelve del token). */
+export interface CashShiftOpenRequest {
+  initialCashLcu?: number;
+  initialCashFc?: number;
+}
+
+/** Cuerpo de POST /cash-shifts/{id}/close: efectivo contado en Bolívares, ≥ 0. */
+export interface CashShiftCloseRequest {
+  finalCountedCash: number;
+}
+
+/** Bloque de identidad fiscal embebido en la precuenta (fila única system_config). */
+export interface CompanyDto {
+  companyName: string;
+  companyTaxId: string;
+  address: string;
+  phone: string;
+  logoPath: string | null;
+}
+
+/** Línea de la precuenta (vista calculada; sin id). */
+export interface PrebillItemDto {
+  productName: string;
+  quantity: number;
+  unitPrice: number;
+  modifiersTotal: number;
+  lineTotal: number;
+}
+
+/**
+ * Precuenta calculada (RF-21): `igtfAmount` SIEMPRE 0.00 (el IGTF depende de los
+ * pagos en efectivo divisas del cobro); `igtfRate` es solo informativa. Los
+ * equivalentes FC son informativos (monto LCU / exchangeRate). El cliente nunca
+ * recalcula impuestos: muestra los montos tal cual los envía el backend.
+ */
+export interface PrebillDto {
+  orderId: number;
+  tableNumberIdentifier: string | null;
+  dinersCount: number;
+  clientName: string | null;
+  clientTaxId: string | null;
+  items: PrebillItemDto[];
+  subtotal: number;
+  taxRate: number;
+  taxAmount: number;
+  igtfRate: number;
+  igtfAmount: number;
+  totalAmount: number;
+  exchangeRate: number;
+  subtotalFc: number;
+  taxAmountFc: number;
+  totalAmountFc: number;
+  company: CompanyDto;
+  status: OrderStatus;
+  statusLabel: string;
+}
+
+/** Pago individual del cobro. CASH_LCU y electrónicos: solo `amountPaidLcu` (> 0);
+ * CASH_FC: solo `amountPaidFc` (> 0); los 4 electrónicos exigen `referenceNumber`. */
+export interface PaymentRequestItem {
+  paymentMethod: PaymentMethod;
+  amountPaidLcu?: number;
+  amountPaidFc?: number;
+  referenceNumber?: string;
+}
+
+/**
+ * Cuerpo de POST /orders/{id}/payments (RF-23, RN-08): 1..10 pagos. El vuelto lo
+ * calcula y registra el SERVIDOR (solo en el último pago en efectivo); el cliente
+ * solo puede pedir la moneda con `changeCurrency`. `clientName`/`clientTaxId`
+ * opcionales: el servidor resuelve request → comanda → "Consumidor final"/"-".
+ * Nunca se envían `sequentialNumber`, `emissionDate` ni `exchangeRate` (RN-03).
+ */
+export interface CollectPaymentRequest {
+  payments: PaymentRequestItem[];
+  clientName?: string;
+  clientTaxId?: string;
+  changeCurrency?: 'LCU' | 'FC';
+}
+
+/** Pago registrado de una factura; `changeGiven*` vale 0.00 salvo en el último
+ * pago en efectivo del cobro. */
+export interface PaymentDto {
+  id: number;
+  paymentMethod: PaymentMethod;
+  paymentMethodLabel: string;
+  amountPaidLcu: number;
+  amountPaidFc: number;
+  referenceNumber: string | null;
+  changeGivenLcu: number;
+  changeGivenFc: number;
+}
+
+/** Línea de detalle de la factura (snapshot de producto, precio y cantidad). */
+export interface InvoiceDetailDto {
+  id: number;
+  productName: string;
+  quantity: number;
+  unitPrice: number;
+  subtotal: number;
+}
+
+/**
+ * Comprobante administrativo de venta (RF-24). `sequentialNumber` (FAC-NNNNNN) y
+ * `exchangeRate` (sello de la tasa usada en la emisión) son SOLO LECTURA: los
+ * asigna y sella el servidor. `voided` y los campos de anulación se derivan de
+ * la nota de anulación; la comanda NO se reabre y la mesa NO se reocupa.
+ */
+export interface InvoiceDto {
+  id: number;
+  sequentialNumber: string;
+  orderId: number;
+  tableNumberIdentifier: string | null;
+  cashShiftId: number | null;
+  cashierName: string | null;
+  emissionDate: string;
+  clientName: string;
+  clientTaxId: string;
+  subtotal: number;
+  taxAmount: number;
+  igtfAmount: number;
+  totalAmount: number;
+  exchangeRate: number;
+  details: InvoiceDetailDto[];
+  payments: PaymentDto[];
+  voided: boolean;
+  noteSequentialNumber: string | null;
+  voidReason: string | null;
+  voidInventoryAction: InventoryAction | null;
+  voidedAt: string | null;
+  voidedByUserId: number | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** Cuerpo de POST /invoices/{id}/void (solo admin): motivo obligatorio. */
+export interface VoidInvoiceRequest {
+  reason: string;
+  inventoryAction: InventoryAction;
+}
+
+/** Fila única de parámetros globales (RF-30/RF-31); GET para todo rol autenticado. */
+export interface SystemConfigDto {
+  companyName: string;
+  companyTaxId: string;
+  address: string;
+  phone: string;
+  logoPath: string | null;
+  exchangeRate: number;
+  ivaPercentage: number;
+  igtfPercentage: number;
+  updatedAt: string;
+}
+
+/** Cuerpo de PUT /system-config (solo admin): fila única id=1. Las facturas ya
+ * emitidas NO se recalculan (tasa sellada por factura). */
+export interface SystemConfigRequest {
+  companyName: string;
+  companyTaxId: string;
+  address: string;
+  phone: string;
+  logoPath?: string | null;
+  exchangeRate: number;
+  ivaPercentage: number;
+  igtfPercentage: number;
+}
