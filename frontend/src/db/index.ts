@@ -9,15 +9,16 @@
  *    Los registros almacenan `createdAt`/`updatedAt` en **epoch ms UTC**.
  *  - `sync_meta`: por store, último `syncedAt` en epoch ms UTC.
  *  - `user_terminals`: asignaciones de terminales a usuarios (para modo offline).
+ *  - Módulo 2: espejos de catálogo e inventario (`categories`…`purchase_details`).
+ *  - Módulo 3 (CH-M03-08): espejos de `sectors` y `tables`, y cola de comandas
+ *    offline en `orders` con clave `clientUuid` y `syncStatus` por registro.
  *
  * Sin dependencias externas: wrappers propios sobre la API IndexedDB.
- * NOTA: la sincronización de comandas pertenece al Módulo 3; aquí solo se
- * establece la base de datos y los helpers de upsert/consulta.
  */
-import type { AreaType, Role } from '../api/types';
+import type { AreaType, ItemStatus, OrderStatus, Role, SyncStatus, TableStatus } from '../api/types';
 
 export const DB_NAME = 'simesa-db';
-export const DB_VERSION = 1;
+export const DB_VERSION = 2;
 
 export const STORE_ROLES = 'roles';
 export const STORE_USERS = 'users';
@@ -33,6 +34,12 @@ export const STORE_PROMOTIONS = 'promotions';
 export const STORE_INVENTORY_ADJUSTMENTS = 'inventory_adjustments';
 export const STORE_PURCHASE_INVOICES = 'purchase_invoices';
 export const STORE_PURCHASE_DETAILS = 'purchase_details';
+
+/* ---------------------- Módulo 3: Salón y comandas offline ---------------------- */
+export const STORE_SECTORS = 'sectors';
+export const STORE_TABLES = 'tables';
+/** Cola de sincronización offline: comandas con clave `clientUuid` (CH-M03-08). */
+export const STORE_ORDERS = 'orders';
 
 /** Última sincronización de un store (epoch ms UTC). */
 export interface SyncMeta {
@@ -174,6 +181,76 @@ export interface PurchaseInvoiceRecord {
   updatedAt: string;
 }
 
+/* ---------------------- Módulo 3: registros de salón y comandas ---------------------- */
+
+/** Espejo local de `sectors` (RF-11). */
+export interface SectorRecord {
+  id: number;
+  name: string;
+  tablesCount: number;
+  createdAt: number;
+  updatedAt?: number;
+}
+
+/** Espejo local de `tables` (RF-11, RF-12). */
+export interface DiningTableRecord {
+  id: number;
+  sectorId: number;
+  sectorName: string;
+  numberIdentifier: string;
+  capacity: number;
+  status: TableStatus;
+  statusLabel: string;
+  isActive: boolean;
+  activeOrderId: number | null;
+  createdAt: number;
+  updatedAt?: number;
+}
+
+/** Modificador embebido en un ítem de comanda offline (RF-16). */
+export interface OfflineModifierRecord {
+  modifierName: string;
+  additionalCost: number;
+}
+
+/** Ítem embebido en una comanda offline, identificado por `clientUuid`. */
+export interface OfflineOrderItemRecord {
+  clientUuid: string;
+  productId: number;
+  quantity: number;
+  unitPrice: number;
+  status: ItemStatus;
+  destinationArea: string | null;
+  notes: string | null;
+  modifiers: OfflineModifierRecord[];
+  /** epoch ms UTC de la última modificación local del ítem. */
+  updatedAt: number;
+}
+
+/**
+ * Comanda offline (store `orders`, clave `clientUuid`): espejo y cola de
+ * sincronización. `syncStatus = 'PENDING'` marca las comandas encoladas.
+ */
+export interface OfflineOrderRecord {
+  clientUuid: string;
+  /** Id en el servidor una vez sincronizada; null si aún no existe. */
+  serverId: number | null;
+  tableId: number;
+  userId: number;
+  dinersCount: number;
+  clientName: string | null;
+  clientTaxId: string | null;
+  status: OrderStatus;
+  items: OfflineOrderItemRecord[];
+  /** epoch ms UTC de la última modificación local (comparación LWW). */
+  updatedAt: number;
+  createdAt: number;
+  /** epoch ms UTC de entrada en la cola (orden FIFO del volcado). */
+  queuedAt: number;
+  syncStatus: SyncStatus;
+  lastConflictMessage: string | null;
+}
+
 /* --------------------------- Conexión / upgrade ------------------------- */
 
 let dbPromise: Promise<IDBDatabase> | null = null;
@@ -203,6 +280,38 @@ export function openDb(): Promise<IDBDatabase> {
       // CH-M01-01: store nueva para asignaciones usuario‑terminal
       if (!db.objectStoreNames.contains(STORE_USER_TERMINALS)) {
         db.createObjectStore(STORE_USER_TERMINALS, { keyPath: 'id' });
+      }
+      // Módulo 2: espejos de catálogo e inventario.
+      if (!db.objectStoreNames.contains(STORE_CATEGORIES)) {
+        db.createObjectStore(STORE_CATEGORIES, { keyPath: 'id' });
+      }
+      if (!db.objectStoreNames.contains(STORE_PRODUCTS)) {
+        db.createObjectStore(STORE_PRODUCTS, { keyPath: 'id' });
+      }
+      if (!db.objectStoreNames.contains(STORE_SUPPLIES)) {
+        db.createObjectStore(STORE_SUPPLIES, { keyPath: 'id' });
+      }
+      if (!db.objectStoreNames.contains(STORE_PROMOTIONS)) {
+        db.createObjectStore(STORE_PROMOTIONS, { keyPath: 'id' });
+      }
+      if (!db.objectStoreNames.contains(STORE_INVENTORY_ADJUSTMENTS)) {
+        db.createObjectStore(STORE_INVENTORY_ADJUSTMENTS, { keyPath: 'id' });
+      }
+      if (!db.objectStoreNames.contains(STORE_PURCHASE_INVOICES)) {
+        db.createObjectStore(STORE_PURCHASE_INVOICES, { keyPath: 'id' });
+      }
+      if (!db.objectStoreNames.contains(STORE_PURCHASE_DETAILS)) {
+        db.createObjectStore(STORE_PURCHASE_DETAILS, { keyPath: 'id' });
+      }
+      // Módulo 3: salón y cola de comandas offline.
+      if (!db.objectStoreNames.contains(STORE_SECTORS)) {
+        db.createObjectStore(STORE_SECTORS, { keyPath: 'id' });
+      }
+      if (!db.objectStoreNames.contains(STORE_TABLES)) {
+        db.createObjectStore(STORE_TABLES, { keyPath: 'id' });
+      }
+      if (!db.objectStoreNames.contains(STORE_ORDERS)) {
+        db.createObjectStore(STORE_ORDERS, { keyPath: 'clientUuid' });
       }
     };
     request.onsuccess = () => {
@@ -262,10 +371,10 @@ function withUtcTimestamps<T extends { id: number }>(
 
 /* ---------------------------- CRUD --------------------------------- */
 
- /**
-  * Upsert con marcas de tiempo UTC: conserva el `createdAt` original si el
-  * registro ya existía y actualiza `updatedAt`.
-  */
+/**
+ * Upsert con marcas de tiempo UTC: conserva el `createdAt` original si el
+ * registro ya existía y actualiza `updatedAt`.
+ */
 export async function upsertRecord<T extends { id: number }>(
   storeName: string,
   record: T,
@@ -350,12 +459,12 @@ export async function getSyncMeta(storeName: string): Promise<SyncMeta | undefin
 
 /* ------------------------- Semilla de roles ----------------------------- */
 
- /**
-  * Catálogo estático de roles del Módulo 1 (diccionario §2.1). El contrato
-  * API congelado no expone un endpoint GET /roles, por lo que el espejo local
-  * se siembra con los cuatro roles conocidos. Los `id` son locales y de
-  * referencia; la lógica de RBAC usa el campo `role` (string) de la sesión.
-  */
+/**
+ * Catálogo estático de roles del Módulo 1 (diccionario §2.1). El contrato
+ * API congelado no expone un endpoint GET /roles, por lo que el espejo local
+ * se siembra con los cuatro roles conocidos. Los `id` son locales y de
+ * referencia; la lógica de RBAC usa el campo `role` (string) de la sesión.
+ */
 const ROLE_CATALOG: readonly Omit<RoleRecord, 'createdAt' | 'updatedAt'>[] = [
   { id: 1, name: 'admin', description: 'Administrador del sistema: gestiona usuarios, terminales y parámetros.' },
   { id: 2, name: 'waiter', description: 'Mesonero: atención en salón y captura de comandas.' },
@@ -399,4 +508,67 @@ export async function seedUserTerminalAssignmentsIfEmpty(): Promise<void> {
   await txDone(transaction);
 }
 
+/* ---------------------- Módulo 3: sectores, mesas y cola de comandas ---------------------- */
 
+/** Guarda o actualiza una comanda offline completa (clave `clientUuid`). */
+export async function upsertOfflineOrder(record: OfflineOrderRecord): Promise<void> {
+  const db = await openDb();
+  const transaction = db.transaction(STORE_ORDERS, 'readwrite');
+  transaction.objectStore(STORE_ORDERS).put(record);
+  await txDone(transaction);
+}
+
+/** Obtiene una comanda offline por su `clientUuid`. */
+export async function getOfflineOrder(clientUuid: string): Promise<OfflineOrderRecord | undefined> {
+  const db = await openDb();
+  const transaction = db.transaction(STORE_ORDERS, 'readonly');
+  return requestToPromise(
+    transaction.objectStore(STORE_ORDERS).get(clientUuid) as IDBRequest<OfflineOrderRecord | undefined>,
+  );
+}
+
+/** Todas las comandas locales (espejos sincronizados y cola pendiente). */
+export async function listOfflineOrders(): Promise<OfflineOrderRecord[]> {
+  return getAll<OfflineOrderRecord>(STORE_ORDERS);
+}
+
+/** Comandas en cola (syncStatus = 'PENDING') en orden FIFO por `queuedAt`. */
+export async function listPendingSyncOrders(): Promise<OfflineOrderRecord[]> {
+  const records = await listOfflineOrders();
+  return records
+    .filter((record) => record.syncStatus === 'PENDING')
+    .sort((a, b) => a.queuedAt - b.queuedAt);
+}
+
+/** Comanda pendiente de una mesa (para retomar el trabajo sin conexión). */
+export async function findPendingOrderByTable(tableId: number): Promise<OfflineOrderRecord | undefined> {
+  const pending = await listPendingSyncOrders();
+  return pending.find((record) => record.tableId === tableId);
+}
+
+/** Marca una comanda como sincronizada y registra su id del servidor. */
+export async function markOfflineOrderSynced(clientUuid: string, serverId: number | null): Promise<void> {
+  const record = await getOfflineOrder(clientUuid);
+  if (!record) return;
+  record.syncStatus = 'SYNCED';
+  record.serverId = serverId;
+  record.lastConflictMessage = null;
+  await upsertOfflineOrder(record);
+}
+
+/** Marca una comanda como conflictiva conservándola fuera de la cola. */
+export async function markOfflineOrderConflict(clientUuid: string, message: string): Promise<void> {
+  const record = await getOfflineOrder(clientUuid);
+  if (!record) return;
+  record.syncStatus = 'CONFLICT';
+  record.lastConflictMessage = message;
+  await upsertOfflineOrder(record);
+}
+
+/** Elimina una comanda local (tras resolverse o descartarse). */
+export async function deleteOfflineOrder(clientUuid: string): Promise<void> {
+  const db = await openDb();
+  const transaction = db.transaction(STORE_ORDERS, 'readwrite');
+  transaction.objectStore(STORE_ORDERS).delete(clientUuid);
+  await txDone(transaction);
+}

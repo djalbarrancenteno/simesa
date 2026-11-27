@@ -49,8 +49,8 @@ export const NAV_SECTIONS: readonly NavSection[] = [
     label: 'Salón',
     href: '#/salon',
     roles: ['admin', 'waiter'],
-    status: 'planned',
-    description: 'Mapa de mesas, reservas y captura de comandas (Módulo 3).',
+    status: 'available',
+    description: 'Sectores, mesas, comandas y sincronización offline (Módulo 3).',
   },
   {
     section: 'cocina',

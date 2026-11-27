@@ -15,6 +15,8 @@ import { renderInsumos } from '../views/insumos';
 import { renderProveedores } from '../views/proveedores';
 import { renderFacturasCompra } from '../views/facturas-compra';
 import { renderAjustesInventario } from '../views/ajustes-inventario';
+import { renderSalon } from '../views/salon';
+import { renderComanda } from '../views/comanda';
 import { buildShell } from '../views/shell';
 import { updateNetworkIndicators } from '../ui/dom';
 
@@ -50,11 +52,8 @@ const routes: Record<string, RouteDef> = {
   proveedores: { section: 'proveedores', roles: ['admin'], render: (content) => renderProveedores(content) },
   facturas_compra: { section: 'facturas_compra', roles: ['admin'], render: (content) => renderFacturasCompra(content) },
   ajustes_inventario: { section: 'ajustes_inventario', roles: ['admin'], render: (content) => renderAjustesInventario(content) },
-  salon: {
-    section: 'salon',
-    roles: ['admin', 'waiter'],
-    render: (content) => renderInDevelopment(content, 'Salón y Mesas'),
-  },
+  salon: { section: 'salon', roles: ['admin', 'waiter'], render: (content) => renderSalon(content) },
+  comanda: { section: 'salon', roles: ['admin', 'waiter'], render: (content, params) => renderComanda(content, params) },
   cocina: {
     section: 'cocina',
     roles: ['admin', 'kitchen'],

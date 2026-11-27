@@ -306,3 +306,235 @@ export interface UpdateTerminalRequest {
   authorized?: boolean;
   active?: boolean;
 }
+
+/* ------------------------------ Módulo 3: Sectores, Mesas y Comandas ------------------------------ */
+
+/** Estado operativo de una mesa física (código serializado, en inglés mayúsculas). */
+export type TableStatus = 'AVAILABLE' | 'RESERVED' | 'OCCUPIED' | 'TO_BILL';
+
+/** Estados operativos válidos de una mesa (TableStatus.java). */
+export const TABLE_STATUSES: readonly TableStatus[] = ['AVAILABLE', 'RESERVED', 'OCCUPIED', 'TO_BILL'];
+
+/** Estado del ciclo de vida de una comanda (código serializado, en inglés mayúsculas). */
+export type OrderStatus = 'OPEN' | 'SENT' | 'PREBILL' | 'PAID' | 'CANCELLED';
+
+/** Estados válidos del ciclo de vida de una comanda (OrderStatus.java). */
+export const ORDER_STATUSES: readonly OrderStatus[] = ['OPEN', 'SENT', 'PREBILL', 'PAID', 'CANCELLED'];
+
+/** Estado de despacho KDS de una línea de comanda (código serializado, en inglés mayúsculas). */
+export type ItemStatus = 'PENDING' | 'PREPARING' | 'READY' | 'DELIVERED' | 'CANCELLED';
+
+/** Estados de despacho válidos de un ítem (ItemStatus.java). */
+export const ITEM_STATUSES: readonly ItemStatus[] = ['PENDING', 'PREPARING', 'READY', 'DELIVERED', 'CANCELLED'];
+
+/** Estado de sincronización offline de comandas, ítems y modificadores. */
+export type SyncStatus = 'PENDING' | 'SYNCED' | 'CONFLICT';
+
+/** Sector del salón con conteo de mesas asociadas (RF-11, CH-M03-01). */
+export interface SectorDto {
+  id: number;
+  name: string;
+  tablesCount: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** Cuerpo de POST/PUT /api/sectors (solo admin). */
+export interface SectorRequest {
+  name: string;
+}
+
+/** Mesa del salón con sector, estado operativo y comanda activa (RF-11, RF-12). */
+export interface TableDto {
+  id: number;
+  sectorId: number;
+  sectorName: string;
+  numberIdentifier: string;
+  capacity: number;
+  status: TableStatus;
+  statusLabel: string;
+  isActive: boolean;
+  activeOrderId: number | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** Cuerpo de POST/PUT /api/tables (solo admin). */
+export interface TableRequest {
+  sectorId: number;
+  numberIdentifier: string;
+  capacity?: number;
+  status?: TableStatus;
+  isActive?: boolean;
+}
+
+/** Cuerpo de PATCH /api/tables/{id}/status. */
+export interface TableStatusRequest {
+  status: TableStatus;
+}
+
+/** Modificador aplicado a un ítem de comanda (respuesta, RF-16). */
+export interface ModifierDto {
+  id: number;
+  modifierName: string;
+  additionalCost: number;
+}
+
+/** Modificador enviado en requests de ítems y en el lote de sync. */
+export interface ModifierInput {
+  modifierName: string;
+  additionalCost?: number;
+}
+
+/** Ítem de comanda con total de línea calculado (RF-16, RF-17). */
+export interface OrderItemDto {
+  id: number;
+  clientUuid: string;
+  orderId: number;
+  productId: number;
+  productName: string;
+  quantity: number;
+  unitPrice: number;
+  lineTotal: number;
+  status: ItemStatus;
+  statusLabel: string;
+  destinationArea: string | null;
+  notes: string | null;
+  modifiers: ModifierDto[];
+  cancelledByUserId: number | null;
+  authorizedByUserId: number | null;
+  cancellationReason: string | null;
+  cancelledAt: string | null;
+  isWaste: boolean;
+  wasteQuantity: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** Comanda con ítems, totales calculados y etiqueta de estado (RF-13). */
+export interface OrderDto {
+  id: number;
+  clientUuid: string;
+  tableId: number;
+  tableNumberIdentifier: string;
+  userId: number;
+  userFullName: string;
+  dinersCount: number;
+  clientName: string | null;
+  clientTaxId: string | null;
+  status: OrderStatus;
+  statusLabel: string;
+  items: OrderItemDto[];
+  subtotal: number;
+  itemsCount: number;
+  syncStatus: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** Cuerpo de POST /api/orders: apertura idempotente por clientUuid (RF-13, RN-06). */
+export interface OpenOrderRequest {
+  clientUuid: string;
+  tableId: number;
+  userId?: number;
+  dinersCount?: number;
+  clientName?: string;
+  clientTaxId?: string;
+}
+
+/** Cuerpo de POST /api/orders/{id}/items (RF-16). */
+export interface AddOrderItemRequest {
+  clientUuid: string;
+  productId: number;
+  quantity: number;
+  unitPrice?: number;
+  destinationArea?: string;
+  notes?: string;
+  modifiers?: ModifierInput[];
+}
+
+/** Cuerpo de PATCH /api/orders/{id}/items/{itemId} (RF-17). */
+export interface UpdateOrderItemRequest {
+  quantity?: number;
+  notes?: string;
+  modifiers?: ModifierInput[];
+  status?: ItemStatus;
+  reason?: string;
+  authorizedByUserId?: number;
+}
+
+/** Cuerpo de PATCH /api/orders/{id}/status (RF-13, RF-21, RN-01). */
+export interface OrderStatusUpdateRequest {
+  status: OrderStatus;
+  reason?: string;
+}
+
+/** Cuerpo de POST /api/orders/{id}/transfer (RF-15). */
+export interface OrderTransferRequest {
+  targetTableId: number;
+  targetUserId?: number;
+}
+
+/** Cuerpo de POST /api/orders/{id}/merge (RF-15). */
+export interface OrderMergeRequest {
+  sourceOrderId: number;
+}
+
+/** Ítem dentro de una comanda del lote POST /api/orders/sync (CH-M03-08). */
+export interface OrderSyncItemPayload {
+  clientUuid: string;
+  productId: number;
+  quantity: number;
+  unitPrice?: number;
+  status?: ItemStatus;
+  destinationArea?: string;
+  notes?: string;
+  updatedAt?: string;
+  modifiers?: ModifierInput[];
+}
+
+/** Comanda dentro del lote POST /api/orders/sync (CH-M03-08). */
+export interface OrderSyncOrderPayload {
+  clientUuid: string;
+  tableId: number;
+  userId: number;
+  dinersCount?: number;
+  clientName?: string;
+  clientTaxId?: string;
+  status: OrderStatus;
+  updatedAt: string;
+  items?: OrderSyncItemPayload[];
+}
+
+/** Cuerpo de POST /api/orders/sync: lote máximo 50 comandas (§4.7). */
+export interface OrderSyncRequest {
+  deviceId?: string;
+  orders: OrderSyncOrderPayload[];
+}
+
+/** Conflicto detectado durante la sincronización offline (§6.4). */
+export interface OrderSyncConflictDto {
+  clientUuid: string;
+  itemClientUuid: string | null;
+  type: string;
+  message: string;
+  serverUpdatedAt: string | null;
+}
+
+/** Alerta de stock RN-05 generada por ítems aceptados sin stock suficiente. */
+export interface StockAlertDto {
+  orderClientUuid: string;
+  productId: number;
+  productName: string;
+  required: number;
+  available: number;
+  message: string;
+}
+
+/** Respuesta de POST /api/orders/sync (§6.4). */
+export interface OrderSyncResponseDto {
+  applied: string[];
+  conflicts: OrderSyncConflictDto[];
+  serverOrders: OrderDto[];
+  stockAlerts: StockAlertDto[];
+}
