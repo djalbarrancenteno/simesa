@@ -1,19 +1,15 @@
 package com.simesa.backend.controller;
 
-import com.simesa.backend.dto.AuthUserResponse;
 import com.simesa.backend.dto.LoginRequest;
 import com.simesa.backend.dto.LoginResponse;
 import com.simesa.backend.dto.SessionResponse;
-import com.simesa.backend.model.User;
+import com.simesa.backend.exception.ApiException;
 import com.simesa.backend.service.AuthService;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
-import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
-
-import java.util.HashMap;
-import java.util.Map;
 
 /**
  * Controlador de autenticación (CH-M01-03, RF-01, RF-05).
@@ -21,6 +17,14 @@ import java.util.Map;
  * Endpoints:
  * - POST /api/auth/login - login público (sin @PreAuthorize, accesible a todos)
  * - GET /api/auth/session - estado de sesión (requiere autenticación)
+ * <p>
+ * Corrección del principal de sesión (hallazgo de la FASE 2 del Módulo 3):
+ * {@code JwtAuthenticationFilter} establece el principal del {@code SecurityContext}
+ * como el {@code String username} extraído del token (no como entidad {@code User}),
+ * por lo que {@code @AuthenticationPrincipal User} nunca resolvía y el endpoint
+ * respondía 401 con tokens válidos. El usuario se resuelve ahora desde
+ * {@code Authentication#getName()} + {@code UserRepository.findByUsername(...)}
+ * (igual que los servicios de M3), vía {@code AuthService.session(username)}.
  */
 @RestController
 @RequestMapping("/api/auth")
@@ -46,16 +50,18 @@ public class AuthController {
     /**
      * Devuelve el estado de la sesión: usuario y cantidad de comandas abiertas (RF-05).
      *
-     * @param user autenticado por el JwtAuthenticationFilter
-     * @return SessionResponse con datos del usuario y count de commandas
+     * @param authentication autenticación establecida por el JwtAuthenticationFilter:
+     *                       su principal es el username (String) extraído del token.
+     * @return SessionResponse con datos del usuario y count de comandas abiertas
+     * @throws ApiException 401 si no hay autenticación o el usuario del token ya no existe
      */
     @GetMapping("/session")
     @PreAuthorize("isAuthenticated()")
-    public ResponseEntity<SessionResponse> session(@AuthenticationPrincipal User user) {
-        long openOrders = authService.session(user.getUsername()).openOrders();
-        return ResponseEntity.ok(new SessionResponse(
-                AuthUserResponse.from(user),
-                openOrders
-        ));
+    public ResponseEntity<SessionResponse> session(Authentication authentication) {
+        String username = authentication != null ? authentication.getName() : null;
+        if (username == null || username.isBlank()) {
+            throw ApiException.unauthorized("No autenticado: token ausente, inválido o expirado");
+        }
+        return ResponseEntity.ok(authService.session(username));
     }
 }
