@@ -196,3 +196,37 @@ Antes de dar por terminado cualquier módulo o hacer commit:
 * **No usar etiquetas en español para comparar** (`"Efectivo Divisa"`, `"Cerrado"`, `"Reintegrar"`): siempre códigos (`CASH_FC`, `CLOSED`, `REINTEGRATE`).
 * **No consumir las tablas legacy** `facturas_venta`, `pagos_factura`, `parametros_sistema`: derogadas por esta sección (ver nota inicial).
 * **No implementar verificación bancaria de `referenceNumber`:** la conciliación de referencias es manual (límite del docx §1.2); el cliente solo exige el campo según el método.
+---
+
+## 9. Contrato del Módulo 6 — Parametrización, Reportes y Exportación (v1.0)
+
+**Fuente de verdad:** `docs/specs/MODULO6_BACKEND_SPEC.md`. Esta sección es un resumen operativo para el frontend; ante cualquier duda, prevalece la especificación del módulo.
+
+### 9.1 Endpoints
+
+| Método | Ruta | Roles permitidos | Notas para el frontend |
+| :--- | :--- | :--- | :--- |
+| GET | `/api/reports/cash-balance?from=&to=&userId=&cashShiftId=` | admin | Balance de caja consolidado por turno (RF-32); filtra por rango de fechas ISO (inclusivo), cajero y turno; filas con `summary` de M5; 400/404 según §4.5 del spec |
+| GET | `/api/reports/operations?from=&to=&userId=&cashShiftId=` | admin | Reporte operativo consolidado (RF-32): ventas (sin anuladas), anulaciones, pagos por método y compras |
+| GET | `/api/exports/{dataset}?format=&from=&to=&userId=&cashShiftId=` | admin | Exportación auditoría (RF-33): `dataset` ∈ `sales` \| `purchases` \| `voids`; `format` ∈ `csv` (default) \| `xlsx`; devuelve archivo con `Content-Disposition: attachment` |
+| POST | `/api/system-config/logo` | admin | multipart/form-data, part `file`; PNG/JPG ≤ 2 MB; fija `logoPath = "/api/system-config/logo"`; devuelve `SystemConfigResponse` |
+| GET | `/api/system-config/logo` | todos (autenticado) | Descarga el logotipo (`image/png` \| `image/jpeg`); 404 `"El logotipo no está configurado"` |
+
+### 9.2 Reglas de cliente obligatorias
+
+1. **Reportes y exportaciones exclusivos de admin:** waiter/kitchen/cashier ⇒ 403 en `/api/reports/**` y `/api/exports/**` (y `POST /api/system-config/logo`). No mostrar botones de reportes a roles de sala; el cajero consulta su caja por los endpoints de M5 (`/api/cash-shifts`).
+2. **Fechas `from`/`to` en ISO `YYYY-MM-DD`, inclusivas en UTC** y `from <= to`; si `from > to` el backend responde **400** `"El rango de fechas no es válido"`. Los filtros `userId`/`cashShiftId` son combinables con AND.
+3. **`.CSV` viene UTF-8 con BOM** (`EF BB BF`), separador coma, saltos CRLF y decimales con punto: decodificar tal cual; **no reintentar** decodificaciones alternativas ni re-interpretar el separador.
+4. **`.XLSX` es un OOXML mínimo** sin estilos ni `sharedStrings`: abrir tal cual con cualquier lector de hojas de cálculo.
+5. **El nombre de archivo viene en `Content-Disposition`** (`ventas_…`, `compras_…`, `anulaciones_…` + timestamp UTC `<UTCyyyyMMdd_HHmmss>.<ext>`): usarlo tal cual para la descarga; **no reconstruirlo** en el cliente.
+6. **El logo se sube por `POST /api/system-config/logo`** (multipart, part `file`, PNG/JPG ≤ 2 MB) y se referencia SIEMPRE como `logoPath = "/api/system-config/logo"`; nunca guardar ni enviar otra ruta.
+7. **Errores uniformes** `{ "error": "mensaje en español" }`: mostrar el mensaje tal cual.
+8. **Los totales del backend (RN-02/RN-03/RN-07) son la única verdad:** `totals`, `summary`, `sales`, `voids`, `paymentsByMethod` y `purchases` llegan calculados; **no recalcular** en el cliente.
+
+### 9.3 Prohibiciones
+
+* **No exponer reportes ni exportaciones a roles de sala** (admin-only; 403 esperado).
+* **No enviar `totals`/`summary` en ningún request** (son derivados; el backend los calcula).
+* **No crear endpoints de edición de facturación** (RN-07/RNF-06: no existen `PUT/DELETE` de `/api/invoices`; la corrección sigue siendo `POST /api/invoices/{id}/void`).
+* **No enviar el logo como base64 en `PUT /api/system-config`:** el logo se sube por multipart a `POST /api/system-config/logo`.
+* **No usar etiquetas españolas de métodos en datos** (`"Efectivo Divisa"`…): solo códigos (`CASH_FC`, `REINTEGRATE`); las etiquetas (`paymentMethodLabel`, `statusLabel`) son solo para mostrar.

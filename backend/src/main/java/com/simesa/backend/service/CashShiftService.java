@@ -7,11 +7,8 @@ import com.simesa.backend.dto.CashShiftResponse;
 import com.simesa.backend.dto.CashShiftSummaryResponse;
 import com.simesa.backend.exception.ApiException;
 import com.simesa.backend.model.CashShift;
-import com.simesa.backend.model.Invoice;
-import com.simesa.backend.model.Payment;
 import com.simesa.backend.model.User;
 import com.simesa.backend.model.enums.CashShiftStatus;
-import com.simesa.backend.model.enums.PaymentMethod;
 import com.simesa.backend.repository.CashShiftRepository;
 import com.simesa.backend.repository.InvoiceRepository;
 import com.simesa.backend.repository.PaymentRepository;
@@ -26,9 +23,7 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Set;
 
 /**
  * Gesti�n de turnos de caja: apertura (RN-08, un turno OPEN por cajero con bloqueo
@@ -45,6 +40,7 @@ public class CashShiftService {
     private final PaymentRepository paymentRepository;
     private final VoidInvoiceRepository voidInvoiceRepository;
     private final UserRepository userRepository;
+    private final CashShiftSummaryCalculator summaryCalculator;
 
     public CashShiftService(CashShiftRepository cashShiftRepository,
                             InvoiceRepository invoiceRepository,
@@ -56,6 +52,10 @@ public class CashShiftService {
         this.paymentRepository = paymentRepository;
         this.voidInvoiceRepository = voidInvoiceRepository;
         this.userRepository = userRepository;
+        // Componente compartido M5/M6: la fórmula congelada del arqueo vive en el calculador
+        // (MODULO6_BACKEND_SPEC.md §4.1). Se construye con los mismos repositorios para no
+        // alterar el comportamiento ni las respuestas de M5 (regresión 100% verde).
+        this.summaryCalculator = new CashShiftSummaryCalculator(invoiceRepository, paymentRepository, voidInvoiceRepository);
     }
 
     /**
@@ -178,67 +178,11 @@ public class CashShiftService {
     // -------------------------------------------------------------------------
 
     /**
-     * Resumen de cobros del turno sobre facturas NO anuladas (reversi�n de ingresos por
-     * consulta, §6.5) + valores esperados del arqueo:
-     * <pre>
-     * expectedCashLcu = initialCashLcu + Σ(CASH_LCU.amountPaidLcu) − Σ(changeGivenLcu) + Σ(invoices.igtfAmount)
-     * expectedCashFc  = initialCashFc  + Σ(CASH_FC.amountPaidFc)  − Σ(changeGivenFc)
-     * </pre>
+     * Resumen de cobros del turno (M5 §6.4/§6.5): delega en el componente compartido
+     * {@link CashShiftSummaryCalculator}, reutilizado por los reportes del Módulo 6 (RF-32).
      */
     private CashShiftSummaryResponse buildSummary(CashShift shift) {
-        List<Invoice> invoices = invoiceRepository.findByCashShiftId(shift.getId());
-        Set<Integer> voidedIds = voidedInvoiceIds(invoices);
-
-        long invoicesCount = 0;
-        BigDecimal totalInvoicedLcu = BigDecimal.ZERO;
-        BigDecimal cashPaidLcu = BigDecimal.ZERO;
-        BigDecimal cashPaidFc = BigDecimal.ZERO;
-        BigDecimal changeGivenLcu = BigDecimal.ZERO;
-        BigDecimal changeGivenFc = BigDecimal.ZERO;
-        BigDecimal igtfCollectedLcu = BigDecimal.ZERO;
-        BigDecimal electronicTotalLcu = BigDecimal.ZERO;
-        BigDecimal expectedCashLcu = money(shift.getInitialCashLcu());
-        BigDecimal expectedCashFc = money(shift.getInitialCashFc());
-
-        for (Invoice invoice : invoices) {
-            if (voidedIds.contains(invoice.getId())) {
-                // Factura anulada: no aporta pagos ni IGTF al esperado (§6.5).
-                continue;
-            }
-            invoicesCount++;
-            totalInvoicedLcu = totalInvoicedLcu.add(money(invoice.getTotalAmount()));
-            igtfCollectedLcu = igtfCollectedLcu.add(money(invoice.getIgtfAmount()));
-            expectedCashLcu = expectedCashLcu.add(money(invoice.getIgtfAmount()));
-            for (Payment payment : paymentRepository.findByInvoiceId(invoice.getId())) {
-                if (payment.getPaymentMethod() == PaymentMethod.CASH_LCU) {
-                    cashPaidLcu = cashPaidLcu.add(money(payment.getAmountPaidLcu()));
-                    expectedCashLcu = expectedCashLcu.add(money(payment.getAmountPaidLcu()));
-                }
-                if (payment.getPaymentMethod() == PaymentMethod.CASH_FC) {
-                    cashPaidFc = cashPaidFc.add(money(payment.getAmountPaidFc()));
-                    expectedCashFc = expectedCashFc.add(money(payment.getAmountPaidFc()));
-                }
-                if (isElectronic(payment.getPaymentMethod())) {
-                    electronicTotalLcu = electronicTotalLcu.add(money(payment.getAmountPaidLcu()));
-                }
-                changeGivenLcu = changeGivenLcu.add(money(payment.getChangeGivenLcu()));
-                changeGivenFc = changeGivenFc.add(money(payment.getChangeGivenFc()));
-                expectedCashLcu = expectedCashLcu.subtract(money(payment.getChangeGivenLcu()));
-                expectedCashFc = expectedCashFc.subtract(money(payment.getChangeGivenFc()));
-            }
-        }
-        return new CashShiftSummaryResponse(
-                invoicesCount,
-                (long) voidedIds.size(),
-                money(totalInvoicedLcu),
-                money(cashPaidLcu),
-                money(cashPaidFc),
-                money(changeGivenLcu),
-                money(changeGivenFc),
-                money(igtfCollectedLcu),
-                money(electronicTotalLcu),
-                money(expectedCashLcu),
-                money(expectedCashFc));
+        return summaryCalculator.buildSummary(shift);
     }
 
     /** Respuesta con resumen (detalle/activo/cierre) o solo con el acta derivada (listado). */
@@ -255,31 +199,6 @@ public class CashShiftService {
             }
         }
         return CashShiftResponse.from(shift, summary, expectedCashLcu, expectedCashFc);
-    }
-
-    /** Ids de facturas anuladas del turno (exclusi�n por consulta, §6.5). */
-    private Set<Integer> voidedInvoiceIds(List<Invoice> invoices) {
-        if (invoices.isEmpty()) {
-            return Set.of();
-        }
-        List<Integer> invoiceIds = new ArrayList<>();
-        for (Invoice invoice : invoices) {
-            invoiceIds.add(invoice.getId());
-        }
-        Set<Integer> voidedIds = new HashSet<>();
-        for (com.simesa.backend.model.VoidInvoice voidInvoice : voidInvoiceRepository.findByInvoiceIdIn(invoiceIds)) {
-            if (voidInvoice.getInvoice() != null) {
-                voidedIds.add(voidInvoice.getInvoice().getId());
-            }
-        }
-        return voidedIds;
-    }
-
-    private boolean isElectronic(PaymentMethod method) {
-        return method == PaymentMethod.DEBIT_CARD
-                || method == PaymentMethod.CREDIT_CARD
-                || method == PaymentMethod.TRANSFER
-                || method == PaymentMethod.MOBILE_PAYMENT;
     }
 
     /** Visibilidad del cajero sobre un turno ajeno (403 con el literal correspondiente). */

@@ -10,11 +10,15 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.math.BigDecimal;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -139,4 +143,44 @@ class SystemConfigControllerTest {
         assertEquals("El porcentaje de IGTF no puede ser negativo",
                 validator.validate(negativeIgtf).iterator().next().getMessage());
     }
-}
+    // ------------------------------------------------------------------
+    // M6 (RF-30, §9.4): delegación multipart del logotipo
+    // ------------------------------------------------------------------
+
+    @Test
+    @DisplayName("POST /logo delega el multipart en el servicio (solo admin)")
+    void testUploadLogoDelegates() {
+        MultipartFile file = org.mockito.Mockito.mock(MultipartFile.class);
+        when(systemConfigService.uploadLogo(file)).thenReturn(sampleResponse());
+
+        SystemConfigResponse response = systemConfigController.uploadLogo(file);
+
+        assertEquals("Restaurante SIMESA", response.companyName());
+        verify(systemConfigService).uploadLogo(file);
+    }
+
+    @Test
+    @DisplayName("POST /logo propaga el 400 con el literal de validación")
+    void testUploadLogoPropagates400() {
+        MultipartFile file = org.mockito.Mockito.mock(MultipartFile.class);
+        when(systemConfigService.uploadLogo(file))
+                .thenThrow(ApiException.badRequest("El logotipo debe ser un archivo PNG o JPG"));
+
+        ApiException ex = assertThrows(ApiException.class, () -> systemConfigController.uploadLogo(file));
+
+        assertEquals(400, ex.getStatus().value());
+        assertEquals("El logotipo debe ser un archivo PNG o JPG", ex.getMessage());
+    }
+
+    @Test
+    @DisplayName("GET /logo devuelve los bytes crudos con Content-Type de imagen")
+    void testGetLogoReturnsBytes() {
+        when(systemConfigService.getLogo())
+                .thenReturn(new SystemConfigService.LogoFile(new byte[]{1, 2, 3}, "image/png"));
+
+        ResponseEntity<byte[]> entity = systemConfigController.getLogo();
+
+        assertEquals(200, entity.getStatusCode().value());
+        assertEquals(MediaType.IMAGE_PNG, entity.getHeaders().getContentType());
+        assertArrayEquals(new byte[]{1, 2, 3}, entity.getBody());
+    }}
