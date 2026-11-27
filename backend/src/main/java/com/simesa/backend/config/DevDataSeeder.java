@@ -4,12 +4,14 @@ import com.simesa.backend.model.DiningTable;
 import com.simesa.backend.model.PreparationArea;
 import com.simesa.backend.model.Role;
 import com.simesa.backend.model.Sector;
+import com.simesa.backend.model.SystemConfig;
 import com.simesa.backend.model.User;
 import com.simesa.backend.model.enums.TableStatus;
 import com.simesa.backend.repository.DiningTableRepository;
 import com.simesa.backend.repository.PreparationAreaRepository;
 import com.simesa.backend.repository.RoleRepository;
 import com.simesa.backend.repository.SectorRepository;
+import com.simesa.backend.repository.SystemConfigRepository;
 import com.simesa.backend.repository.UserRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.CommandLineRunner;
@@ -37,6 +39,10 @@ public class DevDataSeeder implements CommandLineRunner {
     @Autowired
     private PreparationAreaRepository preparationAreaRepository;
 
+    /** (M5 §8.1) Fila única de parámetros globales que la caja consume (RF-30/RF-31). */
+    @Autowired
+    private SystemConfigRepository systemConfigRepository;
+
     @Override
     public void run(String... args) {
         Role adminRole = roleRepository.findByName("admin")
@@ -57,6 +63,55 @@ public class DevDataSeeder implements CommandLineRunner {
 
         System.out.println("DevDataSeeder: 3 sectores y 7 mesas de ejemplo listos");
         System.out.println("DevDataSeeder: 2 áreas de preparación de ejemplo listas");
+
+        // (M5 §8.2) Usuario cajero opcional para pruebas manuales de caja (patrón M3 §8.2.6).
+        seedCashierUser();
+
+        // (M5 §8.1) Fila única de system_config (id = 1) con defaults §8.1.
+        seedSystemConfig();
+    }
+
+    /**
+     * (M5 §8.2) Usuario {@code cajero} opcional para pruebas manuales de caja
+     * ({@code cajero / cajero123}, rol {@code cashier}, activo): patrón del waiter de
+     * M3 §8.2.6. Idempotente: no duplica si ya existe.
+     */
+    private void seedCashierUser() {
+        Role cashierRole = roleRepository.findByName("cashier")
+                .orElseGet(() -> roleRepository.save(
+                        new Role("cashier", "Cajero: turnos de caja, cobros y facturación de comandas.")
+                ));
+        if (userRepository.findByUsername("cajero").isEmpty()) {
+            User cashier = new User("cajero", passwordEncoder.encode("cajero123"),
+                    "Cajero de Pruebas", cashierRole);
+            cashier.setIsActive(true);
+            userRepository.save(cashier);
+        }
+    }
+
+    /**
+     * (M5 §8.1) Semilla idempotente de la fila única de {@code system_config} (id = 1):
+     * identidad del establecimiento, tasa 36.0000 y al�cuotas 16.00/3.00
+     * ({@code MODULO5_BACKEND_SPEC.md §8.1}). No se siembran turnos, facturas ni pagos.
+     * Reiniciar no duplica ni sobrescribe valores editados por el administrador.
+     */
+    private void seedSystemConfig() {
+        systemConfigRepository.findById(1).orElseGet(() -> {
+            SystemConfig config = new SystemConfig();
+            config.setCompanyName("Restaurante SIMESA");
+            config.setCompanyTaxId("J-00000000-0");
+            config.setAddress("Dirección principal del establecimiento");
+            config.setPhone("0000-0000000");
+            config.setLogoPath(null);
+            config.setExchangeRate(new java.math.BigDecimal("36.0000"));
+            config.setIvaPercentage(new java.math.BigDecimal("16.00"));
+            config.setIgtfPercentage(new java.math.BigDecimal("3.00"));
+            config.setSyncStatus("SYNCED");
+            // La tabla es nueva: el primer INSERT ocupa el id 1 (IDENTITY), que es lo que
+            // los servicios y la precuenta resuelven con findById(1).
+            return systemConfigRepository.save(config);
+        });
+        System.out.println("DevDataSeeder: configuración del sistema lista");
     }
 
     /**

@@ -263,11 +263,23 @@ class OrderServiceTest {
         when(customerOrderRepository.findByIdForUpdate(100)).thenReturn(Optional.of(order));
 
         ApiException ex = assertThrows(ApiException.class, () -> orderService.applyStatusTransition(100,
-                new OrderStatusUpdateRequest(OrderStatus.PAID, null), 5, "admin"));
+                new OrderStatusUpdateRequest(OrderStatus.OPEN, null), 5, "admin"));
         assertTrue(ex.getMessage().contains("no permitida"));
         verify(customerOrderRepository, never()).save(any(CustomerOrder.class));
     }
 
+    @Test
+    @DisplayName("O-33 (M5 §7.2): PATCH status con PAID derogado responde 409 con literal del cobro")
+    void testApplyStatusTransitionPaidDerogated() {
+        // El guard de derogación (M5 §7.2) vive en la entrada PATCH, ANTES de leer la comanda:
+        // el único escritor de PAID es InvoiceService.collectPayment vía la sobrecarga por enum.
+
+        ApiException ex = assertThrows(ApiException.class, () -> orderService.applyStatusTransition(100,
+                new OrderStatusUpdateRequest(OrderStatus.PAID, null), 5, "admin"));
+        assertEquals(HttpStatus.CONFLICT, ex.getStatus());
+        assertEquals("El cobro de la comanda se realiza mediante el registro de pagos", ex.getMessage());
+        verify(customerOrderRepository, never()).save(any(CustomerOrder.class));
+    }
     @Test
     @DisplayName("CH-M03-07: Rol sin permiso sobre la transicion responde 403")
     void testApplyStatusTransitionRoleForbidden() {

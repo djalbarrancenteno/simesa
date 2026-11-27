@@ -222,6 +222,15 @@ public class OrderService {
     /**
      * Aplica la transición de estado de comanda según la matriz §7.2, RN-01 y custodia RN-04.
      * <p>
+     * (M5 §7.2) <b>Derogación de {@code PAID} vía PATCH:</b> este punto de entrada es la
+     * ruta exclusiva de {@code PATCH /api/orders/{id}/status}; con {@code target = PAID}
+     * responde 409 {@code "El cobro de la comanda se realiza mediante el registro de
+     * pagos"} para CUALQUIER rol (RF-24: todo cobro genera comprobante correlativo).
+     * El único escritor de {@code PAID} es {@code InvoiceService.collectPayment}, que
+     * entra por la sobrecarga {@link #applyStatusTransition(Integer, OrderStatus,
+     * Integer, String, String)} (sin guard) — el guard vive solo en la ruta PATCH y no
+     * afecta al cobro interno.
+     * <p>
      * (M4) Efectos colaterales ({@code MODULO4_BACKEND_SPEC.md §4.4.1 / §7.2}): la transmisión
      * {@code OPEN→SENT} valida el stock de los ítems {@code PENDING} (409 antes de escribir
      * nada), crea las reservas de los compuestos y sella {@code sentAt} en la misma transacción;
@@ -229,6 +238,33 @@ public class OrderService {
      */
     @Transactional
     public OrderResponse applyStatusTransition(Integer id, OrderStatusUpdateRequest request, Integer userId, String role) {
+        // (M5 §7.2) Guard de derogación: solo en la ruta PATCH; el cobro de InvoiceService
+        // usa la sobrecarga por enum y no pasa por aquí.
+        if (request.status() == OrderStatus.PAID) {
+            throw ApiException.conflict("El cobro de la comanda se realiza mediante el registro de pagos");
+        }
+        return applyStatusTransitionInternal(id, request, userId, role);
+    }
+
+    /**
+     * (M5 §4.4.4 regla 5) Punto de entrada de la transición para el cobro del Módulo 5:
+     * {@code InvoiceService.collectPayment} delega aquí la escritura de estado
+     * {@code PREBILL→PAID} (único punto de escritura de estado, doctrina M3 §7.4), que
+     * también libera la mesa {@code TO_BILL→AVAILABLE} (RN-06) y revalida RN-01/matriz.
+     * Esta sobrecarga NO aplica el guard de derogación del PATCH (§7.2): si lo hiciera,
+     * el propio cobro quedaría bloqueado.
+     */
+    @Transactional
+    public OrderResponse applyStatusTransition(Integer id, OrderStatus target, Integer userId, String role, String reason) {
+        return applyStatusTransitionInternal(id, new OrderStatusUpdateRequest(target, reason), userId, role);
+    }
+
+    /**
+     * Implementación interna de la transición (matriz §7.2, RN-01, custodia, efectos de mesa).
+     * Ambos puntos de entrada (PATCH con guard y sobrecarga del cobro) delegan aquí.
+     */
+    @Transactional
+    OrderResponse applyStatusTransitionInternal(Integer id, OrderStatusUpdateRequest request, Integer userId, String role) {
         // (Fix seguridad H2) Bloqueo pesimista de la comanda en la transmisión OPEN→SENT:
         // cierra la ventana de carrera entre transmisiones/validaciones concurrentes del mismo
         // pedido (check-then-act sobre stock y reservas), con el patrón ya existente del
