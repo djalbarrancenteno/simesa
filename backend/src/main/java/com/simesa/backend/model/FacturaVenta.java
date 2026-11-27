@@ -6,7 +6,7 @@ import java.time.LocalDateTime;
 
 @Entity
 @Table(name = "facturas_venta")
-public class FacturaVenta {
+public class FacturaVenta extends Auditable {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -22,7 +22,7 @@ public class FacturaVenta {
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "id_cajero", nullable = false)
-    private Usuario cajero;
+    private User cajero;
 
     @Column(name = "fecha_emision")
     private LocalDateTime fechaEmision;
@@ -62,8 +62,8 @@ public class FacturaVenta {
     public Comanda getComanda() { return comanda; }
     public void setComanda(Comanda comanda) { this.comanda = comanda; }
 
-    public Usuario getCajero() { return cajero; }
-    public void setCajero(Usuario cajero) { this.cajero = cajero; }
+    public User getCajero() { return cajero; }
+    public void setCajero(User cajero) { this.cajero = cajero; }
 
     public LocalDateTime getFechaEmision() { return fechaEmision; }
     public void setFechaEmision(LocalDateTime fechaEmision) { this.fechaEmision = fechaEmision; }

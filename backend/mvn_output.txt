@@ -1,0 +1,663 @@
+[INFO] Scanning for projects...
+[INFO] Loaded 24649 auto-discovered prefixes for remote repository central (prefixes-central.txt)
+[INFO] 
+[INFO] -------------------------< com.simesa:backend >-------------------------
+[INFO] Building  0.0.1-SNAPSHOT
+[INFO]   from pom.xml
+[INFO] --------------------------------[ jar ]---------------------------------
+[INFO] 
+[INFO] >>> spring-boot:4.1.2:run (default-cli) > test-compile @ backend >>>
+[INFO] 
+[INFO] --- resources:3.5.0:resources (default-resources) @ backend ---
+[INFO] Copying 1 resource from src\main\resources to target\classes
+[INFO] Copying 1 resource from src\main\resources to target\classes
+[INFO] 
+[INFO] --- compiler:3.15.0:compile (default-compile) @ backend ---
+[INFO] Loaded 64 auto-discovered prefixes for remote repository apache.snapshots (prefixes-apache.snapshots.txt)
+[INFO] Nothing to compile - all classes are up to date.
+[INFO] 
+[INFO] --- resources:3.5.0:testResources (default-testResources) @ backend ---
+[INFO] skip non existing resourceDirectory C:\Users\djac\Documents\SIMESA\backend\src\test\resources
+[INFO] 
+[INFO] --- compiler:3.15.0:testCompile (default-testCompile) @ backend ---
+[INFO] Recompiling the module because of changed source code.
+[INFO] Compiling 17 source files with javac [debug parameters release 21] to target\test-classes
+[INFO] -------------------------------------------------------------
+[ERROR] COMPILATION ERROR : 
+[INFO] -------------------------------------------------------------
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/controller/CategoryControllerTest.java:[28,13] cannot find symbol
+  symbol:   class CategoryService
+  location: class com.simesa.backend.controller.CategoryControllerTest
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/controller/InventoryAdjustmentControllerTest.java:[26,13] cannot find symbol
+  symbol:   class InventoryAdjustmentService
+  location: class com.simesa.backend.controller.InventoryAdjustmentControllerTest
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/controller/InventoryAdjustmentControllerTest.java:[32,13] cannot find symbol
+  symbol:   class Supply
+  location: class com.simesa.backend.controller.InventoryAdjustmentControllerTest
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/controller/ProductControllerTest.java:[28,13] cannot find symbol
+  symbol:   class ProductService
+  location: class com.simesa.backend.controller.ProductControllerTest
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/controller/PromotionControllerTest.java:[28,13] cannot find symbol
+  symbol:   class PromotionService
+  location: class com.simesa.backend.controller.PromotionControllerTest
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/controller/PurchaseInvoiceControllerTest.java:[31,13] cannot find symbol
+  symbol:   class PurchaseInvoiceService
+  location: class com.simesa.backend.controller.PurchaseInvoiceControllerTest
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/controller/PurchaseInvoiceControllerTest.java:[38,13] cannot find symbol
+  symbol:   class Supply
+  location: class com.simesa.backend.controller.PurchaseInvoiceControllerTest
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/controller/PurchaseInvoiceControllerTest.java:[39,13] cannot find symbol
+  symbol:   class User
+  location: class com.simesa.backend.controller.PurchaseInvoiceControllerTest
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/controller/RecipeControllerTest.java:[27,13] cannot find symbol
+  symbol:   class RecipeService
+  location: class com.simesa.backend.controller.RecipeControllerTest
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/controller/SupplierControllerTest.java:[26,13] cannot find symbol
+  symbol:   class SupplierService
+  location: class com.simesa.backend.controller.SupplierControllerTest
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/controller/SupplyControllerTest.java:[27,13] cannot find symbol
+  symbol:   class SupplyService
+  location: class com.simesa.backend.controller.SupplyControllerTest
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/service/CategoryServiceTest.java:[26,13] cannot find symbol
+  symbol:   class CategoryRepository
+  location: class com.simesa.backend.service.CategoryServiceTest
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/service/CategoryServiceTest.java:[29,13] cannot find symbol
+  symbol:   class ProductRepository
+  location: class com.simesa.backend.service.CategoryServiceTest
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/service/CategoryServiceTest.java:[34,13] cannot find symbol
+  symbol:   class Category
+  location: class com.simesa.backend.service.CategoryServiceTest
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/service/InventoryAdjustmentServiceTest.java:[27,13] cannot find symbol
+  symbol:   class InventoryAdjustmentRepository
+  location: class com.simesa.backend.service.InventoryAdjustmentServiceTest
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/service/InventoryAdjustmentServiceTest.java:[30,13] cannot find symbol
+  symbol:   class SupplyRepository
+  location: class com.simesa.backend.service.InventoryAdjustmentServiceTest
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/service/InventoryAdjustmentServiceTest.java:[33,13] cannot find symbol
+  symbol:   class UserRepository
+  location: class com.simesa.backend.service.InventoryAdjustmentServiceTest
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/service/InventoryAdjustmentServiceTest.java:[38,13] cannot find symbol
+  symbol:   class Supply
+  location: class com.simesa.backend.service.InventoryAdjustmentServiceTest
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/service/ProductServiceTest.java:[27,13] cannot find symbol
+  symbol:   class ProductRepository
+  location: class com.simesa.backend.service.ProductServiceTest
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/service/ProductServiceTest.java:[30,13] cannot find symbol
+  symbol:   class CategoryRepository
+  location: class com.simesa.backend.service.ProductServiceTest
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/service/ProductServiceTest.java:[33,13] cannot find symbol
+  symbol:   class RecipeRepository
+  location: class com.simesa.backend.service.ProductServiceTest
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/service/ProductServiceTest.java:[38,13] cannot find symbol
+  symbol:   class Product
+  location: class com.simesa.backend.service.ProductServiceTest
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/service/PromotionServiceTest.java:[28,13] cannot find symbol
+  symbol:   class PromotionRepository
+  location: class com.simesa.backend.service.PromotionServiceTest
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/service/PromotionServiceTest.java:[33,13] cannot find symbol
+  symbol:   class Promotion
+  location: class com.simesa.backend.service.PromotionServiceTest
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/service/PurchaseInvoiceServiceTest.java:[32,13] cannot find symbol
+  symbol:   class PurchaseInvoiceRepository
+  location: class com.simesa.backend.service.PurchaseInvoiceServiceTest
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/service/PurchaseInvoiceServiceTest.java:[35,13] cannot find symbol
+  symbol:   class PurchaseDetailRepository
+  location: class com.simesa.backend.service.PurchaseInvoiceServiceTest
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/service/PurchaseInvoiceServiceTest.java:[38,13] cannot find symbol
+  symbol:   class SupplierRepository
+  location: class com.simesa.backend.service.PurchaseInvoiceServiceTest
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/service/PurchaseInvoiceServiceTest.java:[41,13] cannot find symbol
+  symbol:   class SupplyRepository
+  location: class com.simesa.backend.service.PurchaseInvoiceServiceTest
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/service/PurchaseInvoiceServiceTest.java:[44,13] cannot find symbol
+  symbol:   class UserRepository
+  location: class com.simesa.backend.service.PurchaseInvoiceServiceTest
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/service/PurchaseInvoiceServiceTest.java:[49,13] cannot find symbol
+  symbol:   class Supply
+  location: class com.simesa.backend.service.PurchaseInvoiceServiceTest
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/service/PurchaseInvoiceServiceTest.java:[51,13] cannot find symbol
+  symbol:   class User
+  location: class com.simesa.backend.service.PurchaseInvoiceServiceTest
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/service/RecipeServiceTest.java:[25,13] cannot find symbol
+  symbol:   class RecipeRepository
+  location: class com.simesa.backend.service.RecipeServiceTest
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/service/RecipeServiceTest.java:[28,13] cannot find symbol
+  symbol:   class ProductRepository
+  location: class com.simesa.backend.service.RecipeServiceTest
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/service/RecipeServiceTest.java:[31,13] cannot find symbol
+  symbol:   class SupplyRepository
+  location: class com.simesa.backend.service.RecipeServiceTest
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/service/RecipeServiceTest.java:[36,13] cannot find symbol
+  symbol:   class Recipe
+  location: class com.simesa.backend.service.RecipeServiceTest
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/service/RecipeServiceTest.java:[38,13] cannot find symbol
+  symbol:   class Product
+  location: class com.simesa.backend.service.RecipeServiceTest
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/service/RecipeServiceTest.java:[39,13] cannot find symbol
+  symbol:   class Supply
+  location: class com.simesa.backend.service.RecipeServiceTest
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/service/SupplierServiceTest.java:[26,13] cannot find symbol
+  symbol:   class SupplierRepository
+  location: class com.simesa.backend.service.SupplierServiceTest
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/service/SupplierServiceTest.java:[31,13] cannot find symbol
+  symbol:   class Supplier
+  location: class com.simesa.backend.service.SupplierServiceTest
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/service/SupplyServiceTest.java:[27,13] cannot find symbol
+  symbol:   class SupplyRepository
+  location: class com.simesa.backend.service.SupplyServiceTest
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/service/SupplyServiceTest.java:[32,13] cannot find symbol
+  symbol:   class Supply
+  location: class com.simesa.backend.service.SupplyServiceTest
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/controller/CategoryControllerTest.java:[38,27] constructor CategoryRequest in record com.simesa.backend.dto.CategoryRequest cannot be applied to given types;
+  required: java.lang.String,java.lang.String,java.lang.Boolean
+  found:    no arguments
+  reason: actual and formal argument lists differ in length
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/controller/CategoryControllerTest.java:[39,24] cannot find symbol
+  symbol:   method setName(java.lang.String)
+  location: variable categoryRequest of type com.simesa.backend.dto.CategoryRequest
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/controller/CategoryControllerTest.java:[40,24] cannot find symbol
+  symbol:   method setDescription(java.lang.String)
+  location: variable categoryRequest of type com.simesa.backend.dto.CategoryRequest
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/controller/CategoryControllerTest.java:[42,28] constructor CategoryResponse in record com.simesa.backend.dto.CategoryResponse cannot be applied to given types;
+  required: java.lang.Integer,java.lang.String,java.lang.String,java.lang.Boolean
+  found:    no arguments
+  reason: actual and formal argument lists differ in length
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/controller/CategoryControllerTest.java:[43,25] cannot find symbol
+  symbol:   method setId(int)
+  location: variable categoryResponse of type com.simesa.backend.dto.CategoryResponse
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/controller/CategoryControllerTest.java:[44,25] cannot find symbol
+  symbol:   method setName(java.lang.String)
+  location: variable categoryResponse of type com.simesa.backend.dto.CategoryResponse
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/controller/InventoryAdjustmentControllerTest.java:[36,22] cannot find symbol
+  symbol:   class Supply
+  location: class com.simesa.backend.controller.InventoryAdjustmentControllerTest
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/controller/InventoryAdjustmentControllerTest.java:[41,29] constructor InventoryAdjustmentRequest in record com.simesa.backend.dto.InventoryAdjustmentRequest cannot be applied to given types;
+  required: java.lang.Integer,java.lang.Integer,java.lang.String,java.math.BigDecimal,java.lang.String
+  found:    no arguments
+  reason: actual and formal argument lists differ in length
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/controller/InventoryAdjustmentControllerTest.java:[42,26] cannot find symbol
+  symbol:   method setSupplyId(int)
+  location: variable adjustmentRequest of type com.simesa.backend.dto.InventoryAdjustmentRequest
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/controller/InventoryAdjustmentControllerTest.java:[43,26] cannot find symbol
+  symbol:   method setAdjustmentType(java.lang.String)
+  location: variable adjustmentRequest of type com.simesa.backend.dto.InventoryAdjustmentRequest
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/controller/InventoryAdjustmentControllerTest.java:[44,26] cannot find symbol
+  symbol:   method setQuantity(java.math.BigDecimal)
+  location: variable adjustmentRequest of type com.simesa.backend.dto.InventoryAdjustmentRequest
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/controller/InventoryAdjustmentControllerTest.java:[45,26] cannot find symbol
+  symbol:   method setReason(java.lang.String)
+  location: variable adjustmentRequest of type com.simesa.backend.dto.InventoryAdjustmentRequest
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/controller/InventoryAdjustmentControllerTest.java:[52,29] constructor InventoryAdjustmentResponse in record com.simesa.backend.dto.InventoryAdjustmentResponse cannot be applied to given types;
+  required: java.lang.Integer,java.lang.Integer,java.lang.String,java.lang.Integer,java.lang.String,java.lang.String,java.math.BigDecimal,java.lang.String
+  found:    no arguments
+  reason: actual and formal argument lists differ in length
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/controller/InventoryAdjustmentControllerTest.java:[54,66] cannot find symbol
+  symbol:   method createAdjustment(com.simesa.backend.dto.InventoryAdjustmentRequest,int)
+  location: variable adjustmentController of type com.simesa.backend.controller.InventoryAdjustmentController
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/controller/InventoryAdjustmentControllerTest.java:[64,29] constructor InventoryAdjustmentResponse in record com.simesa.backend.dto.InventoryAdjustmentResponse cannot be applied to given types;
+  required: java.lang.Integer,java.lang.Integer,java.lang.String,java.lang.Integer,java.lang.String,java.lang.String,java.math.BigDecimal,java.lang.String
+  found:    no arguments
+  reason: actual and formal argument lists differ in length
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/controller/InventoryAdjustmentControllerTest.java:[66,66] cannot find symbol
+  symbol:   method createAdjustment(com.simesa.backend.dto.InventoryAdjustmentRequest,int)
+  location: variable adjustmentController of type com.simesa.backend.controller.InventoryAdjustmentController
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/controller/InventoryAdjustmentControllerTest.java:[78,33] cannot find symbol
+  symbol:   method createAdjustment(com.simesa.backend.dto.InventoryAdjustmentRequest,int)
+  location: variable adjustmentController of type com.simesa.backend.controller.InventoryAdjustmentController
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/controller/InventoryAdjustmentControllerTest.java:[89,33] cannot find symbol
+  symbol:   method createAdjustment(com.simesa.backend.dto.InventoryAdjustmentRequest,int)
+  location: variable adjustmentController of type com.simesa.backend.controller.InventoryAdjustmentController
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/controller/ProductControllerTest.java:[38,26] constructor ProductRequest in record com.simesa.backend.dto.ProductRequest cannot be applied to given types;
+  required: java.lang.Integer,java.lang.String,java.lang.String,java.math.BigDecimal,java.lang.Boolean,java.math.BigDecimal,java.lang.String,java.lang.Boolean
+  found:    no arguments
+  reason: actual and formal argument lists differ in length
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/controller/ProductControllerTest.java:[39,23] cannot find symbol
+  symbol:   method setName(java.lang.String)
+  location: variable productRequest of type com.simesa.backend.dto.ProductRequest
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/controller/ProductControllerTest.java:[40,23] cannot find symbol
+  symbol:   method setDescription(java.lang.String)
+  location: variable productRequest of type com.simesa.backend.dto.ProductRequest
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/controller/ProductControllerTest.java:[41,23] cannot find symbol
+  symbol:   method setBasePrice(java.math.BigDecimal)
+  location: variable productRequest of type com.simesa.backend.dto.ProductRequest
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/controller/ProductControllerTest.java:[42,23] cannot find symbol
+  symbol:   method setIsComposite(boolean)
+  location: variable productRequest of type com.simesa.backend.dto.ProductRequest
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/controller/ProductControllerTest.java:[43,23] cannot find symbol
+  symbol:   method setStockCurrent(java.math.BigDecimal)
+  location: variable productRequest of type com.simesa.backend.dto.ProductRequest
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/controller/ProductControllerTest.java:[44,23] cannot find symbol
+  symbol:   method setIsActive(boolean)
+  location: variable productRequest of type com.simesa.backend.dto.ProductRequest
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/controller/ProductControllerTest.java:[46,27] constructor ProductResponse in record com.simesa.backend.dto.ProductResponse cannot be applied to given types;
+  required: java.lang.Integer,java.lang.Integer,java.lang.String,java.lang.String,java.lang.String,java.math.BigDecimal,java.lang.Boolean,java.math.BigDecimal,java.lang.String,java.lang.Boolean,java.lang.Boolean
+  found:    no arguments
+  reason: actual and formal argument lists differ in length
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/controller/ProductControllerTest.java:[47,24] cannot find symbol
+  symbol:   method setId(int)
+  location: variable productResponse of type com.simesa.backend.dto.ProductResponse
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/controller/ProductControllerTest.java:[48,24] cannot find symbol
+  symbol:   method setName(java.lang.String)
+  location: variable productResponse of type com.simesa.backend.dto.ProductResponse
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/controller/ProductControllerTest.java:[49,24] cannot find symbol
+  symbol:   method setBasePrice(java.math.BigDecimal)
+  location: variable productResponse of type com.simesa.backend.dto.ProductResponse
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/controller/ProductControllerTest.java:[50,24] cannot find symbol
+  symbol:   method setIsComposite(boolean)
+  location: variable productResponse of type com.simesa.backend.dto.ProductResponse
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/controller/ProductControllerTest.java:[51,24] cannot find symbol
+  symbol:   method setStockCurrent(java.math.BigDecimal)
+  location: variable productResponse of type com.simesa.backend.dto.ProductResponse
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/controller/ProductControllerTest.java:[72,57] cannot find symbol
+  symbol:   method listProductsAvailable()
+  location: variable productController of type com.simesa.backend.controller.ProductController
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/controller/ProductControllerTest.java:[114,66] cannot find symbol
+  symbol:   class MessageResponse
+  location: class com.simesa.backend.controller.ProductControllerTest
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/controller/ProductControllerTest.java:[116,9] cannot find symbol
+  symbol:   class MessageResponse
+  location: class com.simesa.backend.controller.ProductControllerTest
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/controller/ProductControllerTest.java:[127,46] cannot find symbol
+  symbol:   method isProductAvailable(int,int)
+  location: variable productController of type com.simesa.backend.controller.ProductController
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/controller/ProductControllerTest.java:[138,46] cannot find symbol
+  symbol:   method isProductAvailable(int,int)
+  location: variable productController of type com.simesa.backend.controller.ProductController
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/controller/ProductControllerTest.java:[148,46] cannot find symbol
+  symbol:   method isProductAvailable(int,int)
+  location: variable productController of type com.simesa.backend.controller.ProductController
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/controller/ProductControllerTest.java:[158,46] cannot find symbol
+  symbol:   method isProductAvailable(int,int)
+  location: variable productController of type com.simesa.backend.controller.ProductController
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/controller/PromotionControllerTest.java:[38,28] constructor PromotionRequest in record com.simesa.backend.dto.PromotionRequest cannot be applied to given types;
+  required: java.lang.String,java.lang.String,java.lang.Integer,java.lang.String,java.math.BigDecimal,java.time.LocalDate,java.time.LocalDate,java.lang.String,java.time.LocalTime,java.time.LocalTime,java.lang.Boolean
+  found:    no arguments
+  reason: actual and formal argument lists differ in length
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/controller/PromotionControllerTest.java:[39,25] cannot find symbol
+  symbol:   method setName(java.lang.String)
+  location: variable promotionRequest of type com.simesa.backend.dto.PromotionRequest
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/controller/PromotionControllerTest.java:[40,25] cannot find symbol
+  symbol:   method setTargetType(java.lang.String)
+  location: variable promotionRequest of type com.simesa.backend.dto.PromotionRequest
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/controller/PromotionControllerTest.java:[41,25] cannot find symbol
+  symbol:   method setTargetId(int)
+  location: variable promotionRequest of type com.simesa.backend.dto.PromotionRequest
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/controller/PromotionControllerTest.java:[42,25] cannot find symbol
+  symbol:   method setDiscountType(java.lang.String)
+  location: variable promotionRequest of type com.simesa.backend.dto.PromotionRequest
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/controller/PromotionControllerTest.java:[43,25] cannot find symbol
+  symbol:   method setDiscountValue(java.math.BigDecimal)
+  location: variable promotionRequest of type com.simesa.backend.dto.PromotionRequest
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/controller/PromotionControllerTest.java:[44,25] cannot find symbol
+  symbol:   method setStartDate(java.time.LocalDate)
+  location: variable promotionRequest of type com.simesa.backend.dto.PromotionRequest
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/controller/PromotionControllerTest.java:[45,25] cannot find symbol
+  symbol:   method setEndDate(java.time.LocalDate)
+  location: variable promotionRequest of type com.simesa.backend.dto.PromotionRequest
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/controller/PromotionControllerTest.java:[46,25] cannot find symbol
+  symbol:   method setIsActive(boolean)
+  location: variable promotionRequest of type com.simesa.backend.dto.PromotionRequest
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/controller/PromotionControllerTest.java:[48,29] constructor PromotionResponse in record com.simesa.backend.dto.PromotionResponse cannot be applied to given types;
+  required: java.lang.Integer,java.lang.String,java.lang.String,java.lang.Integer,java.lang.String,java.math.BigDecimal,java.time.LocalDate,java.time.LocalDate,java.lang.String,java.time.LocalTime,java.time.LocalTime,java.lang.Boolean
+  found:    no arguments
+  reason: actual and formal argument lists differ in length
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/controller/PromotionControllerTest.java:[49,26] cannot find symbol
+  symbol:   method setId(int)
+  location: variable promotionResponse of type com.simesa.backend.dto.PromotionResponse
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/controller/PromotionControllerTest.java:[50,26] cannot find symbol
+  symbol:   method setName(java.lang.String)
+  location: variable promotionResponse of type com.simesa.backend.dto.PromotionResponse
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/controller/PromotionControllerTest.java:[90,70] cannot find symbol
+  symbol:   class MessageResponse
+  location: class com.simesa.backend.controller.PromotionControllerTest
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/controller/PromotionControllerTest.java:[92,9] cannot find symbol
+  symbol:   class MessageResponse
+  location: class com.simesa.backend.controller.PromotionControllerTest
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/controller/PromotionControllerTest.java:[104,61] cannot find symbol
+  symbol:   method listPromotionsByTargetType(java.lang.String,int)
+  location: variable promotionController of type com.simesa.backend.controller.PromotionController
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/controller/PurchaseInvoiceControllerTest.java:[43,22] cannot find symbol
+  symbol:   class Supply
+  location: class com.simesa.backend.controller.PurchaseInvoiceControllerTest
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/controller/PurchaseInvoiceControllerTest.java:[50,20] cannot find symbol
+  symbol:   class User
+  location: class com.simesa.backend.controller.PurchaseInvoiceControllerTest
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/controller/PurchaseInvoiceControllerTest.java:[53,25] constructor PurchaseDetailRequest in record com.simesa.backend.dto.PurchaseDetailRequest cannot be applied to given types;
+  required: java.lang.Integer,java.math.BigDecimal,java.math.BigDecimal
+  found:    no arguments
+  reason: actual and formal argument lists differ in length
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/controller/PurchaseInvoiceControllerTest.java:[54,22] cannot find symbol
+  symbol:   method setSupplyId(int)
+  location: variable detailRequest of type com.simesa.backend.dto.PurchaseDetailRequest
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/controller/PurchaseInvoiceControllerTest.java:[55,22] cannot find symbol
+  symbol:   method setQuantityPurchased(java.math.BigDecimal)
+  location: variable detailRequest of type com.simesa.backend.dto.PurchaseDetailRequest
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/controller/PurchaseInvoiceControllerTest.java:[56,22] cannot find symbol
+  symbol:   method setUnitCost(java.math.BigDecimal)
+  location: variable detailRequest of type com.simesa.backend.dto.PurchaseDetailRequest
+[INFO] 100 errors 
+[INFO] -------------------------------------------------------------
+[INFO] ------------------------------------------------------------------------
+[ERROR] BUILD FAILURE
+[INFO] ------------------------------------------------------------------------
+[INFO] Total time:  10.954 s
+[INFO] Finished at: 2026-11-26T18:36:55-04:00
+[INFO] ------------------------------------------------------------------------
+[ERROR] Failed to execute goal org.apache.maven.plugins:maven-compiler-plugin:3.15.0:testCompile (default-testCompile) on project backend: Compilation failure: Compilation failure: 
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/controller/CategoryControllerTest.java:[28,13] cannot find symbol
+[ERROR]   symbol:   class CategoryService
+[ERROR]   location: class com.simesa.backend.controller.CategoryControllerTest
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/controller/InventoryAdjustmentControllerTest.java:[26,13] cannot find symbol
+[ERROR]   symbol:   class InventoryAdjustmentService
+[ERROR]   location: class com.simesa.backend.controller.InventoryAdjustmentControllerTest
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/controller/InventoryAdjustmentControllerTest.java:[32,13] cannot find symbol
+[ERROR]   symbol:   class Supply
+[ERROR]   location: class com.simesa.backend.controller.InventoryAdjustmentControllerTest
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/controller/ProductControllerTest.java:[28,13] cannot find symbol
+[ERROR]   symbol:   class ProductService
+[ERROR]   location: class com.simesa.backend.controller.ProductControllerTest
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/controller/PromotionControllerTest.java:[28,13] cannot find symbol
+[ERROR]   symbol:   class PromotionService
+[ERROR]   location: class com.simesa.backend.controller.PromotionControllerTest
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/controller/PurchaseInvoiceControllerTest.java:[31,13] cannot find symbol
+[ERROR]   symbol:   class PurchaseInvoiceService
+[ERROR]   location: class com.simesa.backend.controller.PurchaseInvoiceControllerTest
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/controller/PurchaseInvoiceControllerTest.java:[38,13] cannot find symbol
+[ERROR]   symbol:   class Supply
+[ERROR]   location: class com.simesa.backend.controller.PurchaseInvoiceControllerTest
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/controller/PurchaseInvoiceControllerTest.java:[39,13] cannot find symbol
+[ERROR]   symbol:   class User
+[ERROR]   location: class com.simesa.backend.controller.PurchaseInvoiceControllerTest
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/controller/RecipeControllerTest.java:[27,13] cannot find symbol
+[ERROR]   symbol:   class RecipeService
+[ERROR]   location: class com.simesa.backend.controller.RecipeControllerTest
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/controller/SupplierControllerTest.java:[26,13] cannot find symbol
+[ERROR]   symbol:   class SupplierService
+[ERROR]   location: class com.simesa.backend.controller.SupplierControllerTest
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/controller/SupplyControllerTest.java:[27,13] cannot find symbol
+[ERROR]   symbol:   class SupplyService
+[ERROR]   location: class com.simesa.backend.controller.SupplyControllerTest
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/service/CategoryServiceTest.java:[26,13] cannot find symbol
+[ERROR]   symbol:   class CategoryRepository
+[ERROR]   location: class com.simesa.backend.service.CategoryServiceTest
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/service/CategoryServiceTest.java:[29,13] cannot find symbol
+[ERROR]   symbol:   class ProductRepository
+[ERROR]   location: class com.simesa.backend.service.CategoryServiceTest
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/service/CategoryServiceTest.java:[34,13] cannot find symbol
+[ERROR]   symbol:   class Category
+[ERROR]   location: class com.simesa.backend.service.CategoryServiceTest
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/service/InventoryAdjustmentServiceTest.java:[27,13] cannot find symbol
+[ERROR]   symbol:   class InventoryAdjustmentRepository
+[ERROR]   location: class com.simesa.backend.service.InventoryAdjustmentServiceTest
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/service/InventoryAdjustmentServiceTest.java:[30,13] cannot find symbol
+[ERROR]   symbol:   class SupplyRepository
+[ERROR]   location: class com.simesa.backend.service.InventoryAdjustmentServiceTest
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/service/InventoryAdjustmentServiceTest.java:[33,13] cannot find symbol
+[ERROR]   symbol:   class UserRepository
+[ERROR]   location: class com.simesa.backend.service.InventoryAdjustmentServiceTest
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/service/InventoryAdjustmentServiceTest.java:[38,13] cannot find symbol
+[ERROR]   symbol:   class Supply
+[ERROR]   location: class com.simesa.backend.service.InventoryAdjustmentServiceTest
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/service/ProductServiceTest.java:[27,13] cannot find symbol
+[ERROR]   symbol:   class ProductRepository
+[ERROR]   location: class com.simesa.backend.service.ProductServiceTest
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/service/ProductServiceTest.java:[30,13] cannot find symbol
+[ERROR]   symbol:   class CategoryRepository
+[ERROR]   location: class com.simesa.backend.service.ProductServiceTest
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/service/ProductServiceTest.java:[33,13] cannot find symbol
+[ERROR]   symbol:   class RecipeRepository
+[ERROR]   location: class com.simesa.backend.service.ProductServiceTest
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/service/ProductServiceTest.java:[38,13] cannot find symbol
+[ERROR]   symbol:   class Product
+[ERROR]   location: class com.simesa.backend.service.ProductServiceTest
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/service/PromotionServiceTest.java:[28,13] cannot find symbol
+[ERROR]   symbol:   class PromotionRepository
+[ERROR]   location: class com.simesa.backend.service.PromotionServiceTest
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/service/PromotionServiceTest.java:[33,13] cannot find symbol
+[ERROR]   symbol:   class Promotion
+[ERROR]   location: class com.simesa.backend.service.PromotionServiceTest
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/service/PurchaseInvoiceServiceTest.java:[32,13] cannot find symbol
+[ERROR]   symbol:   class PurchaseInvoiceRepository
+[ERROR]   location: class com.simesa.backend.service.PurchaseInvoiceServiceTest
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/service/PurchaseInvoiceServiceTest.java:[35,13] cannot find symbol
+[ERROR]   symbol:   class PurchaseDetailRepository
+[ERROR]   location: class com.simesa.backend.service.PurchaseInvoiceServiceTest
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/service/PurchaseInvoiceServiceTest.java:[38,13] cannot find symbol
+[ERROR]   symbol:   class SupplierRepository
+[ERROR]   location: class com.simesa.backend.service.PurchaseInvoiceServiceTest
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/service/PurchaseInvoiceServiceTest.java:[41,13] cannot find symbol
+[ERROR]   symbol:   class SupplyRepository
+[ERROR]   location: class com.simesa.backend.service.PurchaseInvoiceServiceTest
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/service/PurchaseInvoiceServiceTest.java:[44,13] cannot find symbol
+[ERROR]   symbol:   class UserRepository
+[ERROR]   location: class com.simesa.backend.service.PurchaseInvoiceServiceTest
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/service/PurchaseInvoiceServiceTest.java:[49,13] cannot find symbol
+[ERROR]   symbol:   class Supply
+[ERROR]   location: class com.simesa.backend.service.PurchaseInvoiceServiceTest
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/service/PurchaseInvoiceServiceTest.java:[51,13] cannot find symbol
+[ERROR]   symbol:   class User
+[ERROR]   location: class com.simesa.backend.service.PurchaseInvoiceServiceTest
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/service/RecipeServiceTest.java:[25,13] cannot find symbol
+[ERROR]   symbol:   class RecipeRepository
+[ERROR]   location: class com.simesa.backend.service.RecipeServiceTest
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/service/RecipeServiceTest.java:[28,13] cannot find symbol
+[ERROR]   symbol:   class ProductRepository
+[ERROR]   location: class com.simesa.backend.service.RecipeServiceTest
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/service/RecipeServiceTest.java:[31,13] cannot find symbol
+[ERROR]   symbol:   class SupplyRepository
+[ERROR]   location: class com.simesa.backend.service.RecipeServiceTest
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/service/RecipeServiceTest.java:[36,13] cannot find symbol
+[ERROR]   symbol:   class Recipe
+[ERROR]   location: class com.simesa.backend.service.RecipeServiceTest
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/service/RecipeServiceTest.java:[38,13] cannot find symbol
+[ERROR]   symbol:   class Product
+[ERROR]   location: class com.simesa.backend.service.RecipeServiceTest
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/service/RecipeServiceTest.java:[39,13] cannot find symbol
+[ERROR]   symbol:   class Supply
+[ERROR]   location: class com.simesa.backend.service.RecipeServiceTest
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/service/SupplierServiceTest.java:[26,13] cannot find symbol
+[ERROR]   symbol:   class SupplierRepository
+[ERROR]   location: class com.simesa.backend.service.SupplierServiceTest
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/service/SupplierServiceTest.java:[31,13] cannot find symbol
+[ERROR]   symbol:   class Supplier
+[ERROR]   location: class com.simesa.backend.service.SupplierServiceTest
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/service/SupplyServiceTest.java:[27,13] cannot find symbol
+[ERROR]   symbol:   class SupplyRepository
+[ERROR]   location: class com.simesa.backend.service.SupplyServiceTest
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/service/SupplyServiceTest.java:[32,13] cannot find symbol
+[ERROR]   symbol:   class Supply
+[ERROR]   location: class com.simesa.backend.service.SupplyServiceTest
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/controller/CategoryControllerTest.java:[38,27] constructor CategoryRequest in record com.simesa.backend.dto.CategoryRequest cannot be applied to given types;
+[ERROR]   required: java.lang.String,java.lang.String,java.lang.Boolean
+[ERROR]   found:    no arguments
+[ERROR]   reason: actual and formal argument lists differ in length
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/controller/CategoryControllerTest.java:[39,24] cannot find symbol
+[ERROR]   symbol:   method setName(java.lang.String)
+[ERROR]   location: variable categoryRequest of type com.simesa.backend.dto.CategoryRequest
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/controller/CategoryControllerTest.java:[40,24] cannot find symbol
+[ERROR]   symbol:   method setDescription(java.lang.String)
+[ERROR]   location: variable categoryRequest of type com.simesa.backend.dto.CategoryRequest
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/controller/CategoryControllerTest.java:[42,28] constructor CategoryResponse in record com.simesa.backend.dto.CategoryResponse cannot be applied to given types;
+[ERROR]   required: java.lang.Integer,java.lang.String,java.lang.String,java.lang.Boolean
+[ERROR]   found:    no arguments
+[ERROR]   reason: actual and formal argument lists differ in length
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/controller/CategoryControllerTest.java:[43,25] cannot find symbol
+[ERROR]   symbol:   method setId(int)
+[ERROR]   location: variable categoryResponse of type com.simesa.backend.dto.CategoryResponse
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/controller/CategoryControllerTest.java:[44,25] cannot find symbol
+[ERROR]   symbol:   method setName(java.lang.String)
+[ERROR]   location: variable categoryResponse of type com.simesa.backend.dto.CategoryResponse
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/controller/InventoryAdjustmentControllerTest.java:[36,22] cannot find symbol
+[ERROR]   symbol:   class Supply
+[ERROR]   location: class com.simesa.backend.controller.InventoryAdjustmentControllerTest
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/controller/InventoryAdjustmentControllerTest.java:[41,29] constructor InventoryAdjustmentRequest in record com.simesa.backend.dto.InventoryAdjustmentRequest cannot be applied to given types;
+[ERROR]   required: java.lang.Integer,java.lang.Integer,java.lang.String,java.math.BigDecimal,java.lang.String
+[ERROR]   found:    no arguments
+[ERROR]   reason: actual and formal argument lists differ in length
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/controller/InventoryAdjustmentControllerTest.java:[42,26] cannot find symbol
+[ERROR]   symbol:   method setSupplyId(int)
+[ERROR]   location: variable adjustmentRequest of type com.simesa.backend.dto.InventoryAdjustmentRequest
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/controller/InventoryAdjustmentControllerTest.java:[43,26] cannot find symbol
+[ERROR]   symbol:   method setAdjustmentType(java.lang.String)
+[ERROR]   location: variable adjustmentRequest of type com.simesa.backend.dto.InventoryAdjustmentRequest
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/controller/InventoryAdjustmentControllerTest.java:[44,26] cannot find symbol
+[ERROR]   symbol:   method setQuantity(java.math.BigDecimal)
+[ERROR]   location: variable adjustmentRequest of type com.simesa.backend.dto.InventoryAdjustmentRequest
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/controller/InventoryAdjustmentControllerTest.java:[45,26] cannot find symbol
+[ERROR]   symbol:   method setReason(java.lang.String)
+[ERROR]   location: variable adjustmentRequest of type com.simesa.backend.dto.InventoryAdjustmentRequest
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/controller/InventoryAdjustmentControllerTest.java:[52,29] constructor InventoryAdjustmentResponse in record com.simesa.backend.dto.InventoryAdjustmentResponse cannot be applied to given types;
+[ERROR]   required: java.lang.Integer,java.lang.Integer,java.lang.String,java.lang.Integer,java.lang.String,java.lang.String,java.math.BigDecimal,java.lang.String
+[ERROR]   found:    no arguments
+[ERROR]   reason: actual and formal argument lists differ in length
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/controller/InventoryAdjustmentControllerTest.java:[54,66] cannot find symbol
+[ERROR]   symbol:   method createAdjustment(com.simesa.backend.dto.InventoryAdjustmentRequest,int)
+[ERROR]   location: variable adjustmentController of type com.simesa.backend.controller.InventoryAdjustmentController
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/controller/InventoryAdjustmentControllerTest.java:[64,29] constructor InventoryAdjustmentResponse in record com.simesa.backend.dto.InventoryAdjustmentResponse cannot be applied to given types;
+[ERROR]   required: java.lang.Integer,java.lang.Integer,java.lang.String,java.lang.Integer,java.lang.String,java.lang.String,java.math.BigDecimal,java.lang.String
+[ERROR]   found:    no arguments
+[ERROR]   reason: actual and formal argument lists differ in length
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/controller/InventoryAdjustmentControllerTest.java:[66,66] cannot find symbol
+[ERROR]   symbol:   method createAdjustment(com.simesa.backend.dto.InventoryAdjustmentRequest,int)
+[ERROR]   location: variable adjustmentController of type com.simesa.backend.controller.InventoryAdjustmentController
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/controller/InventoryAdjustmentControllerTest.java:[78,33] cannot find symbol
+[ERROR]   symbol:   method createAdjustment(com.simesa.backend.dto.InventoryAdjustmentRequest,int)
+[ERROR]   location: variable adjustmentController of type com.simesa.backend.controller.InventoryAdjustmentController
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/controller/InventoryAdjustmentControllerTest.java:[89,33] cannot find symbol
+[ERROR]   symbol:   method createAdjustment(com.simesa.backend.dto.InventoryAdjustmentRequest,int)
+[ERROR]   location: variable adjustmentController of type com.simesa.backend.controller.InventoryAdjustmentController
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/controller/ProductControllerTest.java:[38,26] constructor ProductRequest in record com.simesa.backend.dto.ProductRequest cannot be applied to given types;
+[ERROR]   required: java.lang.Integer,java.lang.String,java.lang.String,java.math.BigDecimal,java.lang.Boolean,java.math.BigDecimal,java.lang.String,java.lang.Boolean
+[ERROR]   found:    no arguments
+[ERROR]   reason: actual and formal argument lists differ in length
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/controller/ProductControllerTest.java:[39,23] cannot find symbol
+[ERROR]   symbol:   method setName(java.lang.String)
+[ERROR]   location: variable productRequest of type com.simesa.backend.dto.ProductRequest
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/controller/ProductControllerTest.java:[40,23] cannot find symbol
+[ERROR]   symbol:   method setDescription(java.lang.String)
+[ERROR]   location: variable productRequest of type com.simesa.backend.dto.ProductRequest
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/controller/ProductControllerTest.java:[41,23] cannot find symbol
+[ERROR]   symbol:   method setBasePrice(java.math.BigDecimal)
+[ERROR]   location: variable productRequest of type com.simesa.backend.dto.ProductRequest
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/controller/ProductControllerTest.java:[42,23] cannot find symbol
+[ERROR]   symbol:   method setIsComposite(boolean)
+[ERROR]   location: variable productRequest of type com.simesa.backend.dto.ProductRequest
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/controller/ProductControllerTest.java:[43,23] cannot find symbol
+[ERROR]   symbol:   method setStockCurrent(java.math.BigDecimal)
+[ERROR]   location: variable productRequest of type com.simesa.backend.dto.ProductRequest
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/controller/ProductControllerTest.java:[44,23] cannot find symbol
+[ERROR]   symbol:   method setIsActive(boolean)
+[ERROR]   location: variable productRequest of type com.simesa.backend.dto.ProductRequest
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/controller/ProductControllerTest.java:[46,27] constructor ProductResponse in record com.simesa.backend.dto.ProductResponse cannot be applied to given types;
+[ERROR]   required: java.lang.Integer,java.lang.Integer,java.lang.String,java.lang.String,java.lang.String,java.math.BigDecimal,java.lang.Boolean,java.math.BigDecimal,java.lang.String,java.lang.Boolean,java.lang.Boolean
+[ERROR]   found:    no arguments
+[ERROR]   reason: actual and formal argument lists differ in length
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/controller/ProductControllerTest.java:[47,24] cannot find symbol
+[ERROR]   symbol:   method setId(int)
+[ERROR]   location: variable productResponse of type com.simesa.backend.dto.ProductResponse
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/controller/ProductControllerTest.java:[48,24] cannot find symbol
+[ERROR]   symbol:   method setName(java.lang.String)
+[ERROR]   location: variable productResponse of type com.simesa.backend.dto.ProductResponse
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/controller/ProductControllerTest.java:[49,24] cannot find symbol
+[ERROR]   symbol:   method setBasePrice(java.math.BigDecimal)
+[ERROR]   location: variable productResponse of type com.simesa.backend.dto.ProductResponse
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/controller/ProductControllerTest.java:[50,24] cannot find symbol
+[ERROR]   symbol:   method setIsComposite(boolean)
+[ERROR]   location: variable productResponse of type com.simesa.backend.dto.ProductResponse
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/controller/ProductControllerTest.java:[51,24] cannot find symbol
+[ERROR]   symbol:   method setStockCurrent(java.math.BigDecimal)
+[ERROR]   location: variable productResponse of type com.simesa.backend.dto.ProductResponse
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/controller/ProductControllerTest.java:[72,57] cannot find symbol
+[ERROR]   symbol:   method listProductsAvailable()
+[ERROR]   location: variable productController of type com.simesa.backend.controller.ProductController
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/controller/ProductControllerTest.java:[114,66] cannot find symbol
+[ERROR]   symbol:   class MessageResponse
+[ERROR]   location: class com.simesa.backend.controller.ProductControllerTest
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/controller/ProductControllerTest.java:[116,9] cannot find symbol
+[ERROR]   symbol:   class MessageResponse
+[ERROR]   location: class com.simesa.backend.controller.ProductControllerTest
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/controller/ProductControllerTest.java:[127,46] cannot find symbol
+[ERROR]   symbol:   method isProductAvailable(int,int)
+[ERROR]   location: variable productController of type com.simesa.backend.controller.ProductController
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/controller/ProductControllerTest.java:[138,46] cannot find symbol
+[ERROR]   symbol:   method isProductAvailable(int,int)
+[ERROR]   location: variable productController of type com.simesa.backend.controller.ProductController
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/controller/ProductControllerTest.java:[148,46] cannot find symbol
+[ERROR]   symbol:   method isProductAvailable(int,int)
+[ERROR]   location: variable productController of type com.simesa.backend.controller.ProductController
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/controller/ProductControllerTest.java:[158,46] cannot find symbol
+[ERROR]   symbol:   method isProductAvailable(int,int)
+[ERROR]   location: variable productController of type com.simesa.backend.controller.ProductController
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/controller/PromotionControllerTest.java:[38,28] constructor PromotionRequest in record com.simesa.backend.dto.PromotionRequest cannot be applied to given types;
+[ERROR]   required: java.lang.String,java.lang.String,java.lang.Integer,java.lang.String,java.math.BigDecimal,java.time.LocalDate,java.time.LocalDate,java.lang.String,java.time.LocalTime,java.time.LocalTime,java.lang.Boolean
+[ERROR]   found:    no arguments
+[ERROR]   reason: actual and formal argument lists differ in length
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/controller/PromotionControllerTest.java:[39,25] cannot find symbol
+[ERROR]   symbol:   method setName(java.lang.String)
+[ERROR]   location: variable promotionRequest of type com.simesa.backend.dto.PromotionRequest
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/controller/PromotionControllerTest.java:[40,25] cannot find symbol
+[ERROR]   symbol:   method setTargetType(java.lang.String)
+[ERROR]   location: variable promotionRequest of type com.simesa.backend.dto.PromotionRequest
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/controller/PromotionControllerTest.java:[41,25] cannot find symbol
+[ERROR]   symbol:   method setTargetId(int)
+[ERROR]   location: variable promotionRequest of type com.simesa.backend.dto.PromotionRequest
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/controller/PromotionControllerTest.java:[42,25] cannot find symbol
+[ERROR]   symbol:   method setDiscountType(java.lang.String)
+[ERROR]   location: variable promotionRequest of type com.simesa.backend.dto.PromotionRequest
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/controller/PromotionControllerTest.java:[43,25] cannot find symbol
+[ERROR]   symbol:   method setDiscountValue(java.math.BigDecimal)
+[ERROR]   location: variable promotionRequest of type com.simesa.backend.dto.PromotionRequest
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/controller/PromotionControllerTest.java:[44,25] cannot find symbol
+[ERROR]   symbol:   method setStartDate(java.time.LocalDate)
+[ERROR]   location: variable promotionRequest of type com.simesa.backend.dto.PromotionRequest
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/controller/PromotionControllerTest.java:[45,25] cannot find symbol
+[ERROR]   symbol:   method setEndDate(java.time.LocalDate)
+[ERROR]   location: variable promotionRequest of type com.simesa.backend.dto.PromotionRequest
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/controller/PromotionControllerTest.java:[46,25] cannot find symbol
+[ERROR]   symbol:   method setIsActive(boolean)
+[ERROR]   location: variable promotionRequest of type com.simesa.backend.dto.PromotionRequest
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/controller/PromotionControllerTest.java:[48,29] constructor PromotionResponse in record com.simesa.backend.dto.PromotionResponse cannot be applied to given types;
+[ERROR]   required: java.lang.Integer,java.lang.String,java.lang.String,java.lang.Integer,java.lang.String,java.math.BigDecimal,java.time.LocalDate,java.time.LocalDate,java.lang.String,java.time.LocalTime,java.time.LocalTime,java.lang.Boolean
+[ERROR]   found:    no arguments
+[ERROR]   reason: actual and formal argument lists differ in length
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/controller/PromotionControllerTest.java:[49,26] cannot find symbol
+[ERROR]   symbol:   method setId(int)
+[ERROR]   location: variable promotionResponse of type com.simesa.backend.dto.PromotionResponse
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/controller/PromotionControllerTest.java:[50,26] cannot find symbol
+[ERROR]   symbol:   method setName(java.lang.String)
+[ERROR]   location: variable promotionResponse of type com.simesa.backend.dto.PromotionResponse
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/controller/PromotionControllerTest.java:[90,70] cannot find symbol
+[ERROR]   symbol:   class MessageResponse
+[ERROR]   location: class com.simesa.backend.controller.PromotionControllerTest
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/controller/PromotionControllerTest.java:[92,9] cannot find symbol
+[ERROR]   symbol:   class MessageResponse
+[ERROR]   location: class com.simesa.backend.controller.PromotionControllerTest
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/controller/PromotionControllerTest.java:[104,61] cannot find symbol
+[ERROR]   symbol:   method listPromotionsByTargetType(java.lang.String,int)
+[ERROR]   location: variable promotionController of type com.simesa.backend.controller.PromotionController
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/controller/PurchaseInvoiceControllerTest.java:[43,22] cannot find symbol
+[ERROR]   symbol:   class Supply
+[ERROR]   location: class com.simesa.backend.controller.PurchaseInvoiceControllerTest
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/controller/PurchaseInvoiceControllerTest.java:[50,20] cannot find symbol
+[ERROR]   symbol:   class User
+[ERROR]   location: class com.simesa.backend.controller.PurchaseInvoiceControllerTest
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/controller/PurchaseInvoiceControllerTest.java:[53,25] constructor PurchaseDetailRequest in record com.simesa.backend.dto.PurchaseDetailRequest cannot be applied to given types;
+[ERROR]   required: java.lang.Integer,java.math.BigDecimal,java.math.BigDecimal
+[ERROR]   found:    no arguments
+[ERROR]   reason: actual and formal argument lists differ in length
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/controller/PurchaseInvoiceControllerTest.java:[54,22] cannot find symbol
+[ERROR]   symbol:   method setSupplyId(int)
+[ERROR]   location: variable detailRequest of type com.simesa.backend.dto.PurchaseDetailRequest
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/controller/PurchaseInvoiceControllerTest.java:[55,22] cannot find symbol
+[ERROR]   symbol:   method setQuantityPurchased(java.math.BigDecimal)
+[ERROR]   location: variable detailRequest of type com.simesa.backend.dto.PurchaseDetailRequest
+[ERROR] /C:/Users/djac/Documents/SIMESA/backend/src/test/java/com/simesa/backend/controller/PurchaseInvoiceControllerTest.java:[56,22] cannot find symbol
+[ERROR]   symbol:   method setUnitCost(java.math.BigDecimal)
+[ERROR]   location: variable detailRequest of type com.simesa.backend.dto.PurchaseDetailRequest
+[ERROR] -> [Help 1]
+[ERROR] 
+[ERROR] To see the full stack trace of the errors, re-run Maven with the -e switch.
+[ERROR] Re-run Maven using the -X switch to enable full debug logging.
+[ERROR] 
+[ERROR] For more information about the errors and possible solutions, please read the following articles:
+[ERROR] [Help 1] http://cwiki.apache.org/confluence/display/MAVEN/MojoFailureException

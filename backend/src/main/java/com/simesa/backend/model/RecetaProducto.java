@@ -6,7 +6,7 @@ import java.math.BigDecimal;
 
 @Entity
 @Table(name = "recetas_producto")
-public class RecetaProducto {
+public class RecetaProducto extends Auditable {
 
     @EmbeddedId
     private RecetaProductoId id = new RecetaProductoId();

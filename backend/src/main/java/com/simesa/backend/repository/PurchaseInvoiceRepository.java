@@ -1,0 +1,27 @@
+package com.simesa.backend.repository;
+
+import com.simesa.backend.model.PurchaseInvoice;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.stereotype.Repository;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.List;
+
+/**
+ * Repositorio de la entidad {@link PurchaseInvoice} (tabla {@code purchase_invoices}).
+ * M�todos de consulta por proveedor, usuario, n�mero de factura y rango de fechas.
+ */
+@Repository
+public interface PurchaseInvoiceRepository extends JpaRepository<PurchaseInvoice, Integer> {
+
+    List<PurchaseInvoice> findBySupplierId(Integer supplierId);
+
+    List<PurchaseInvoice> findByUserId(Integer userId);
+
+    List<PurchaseInvoice> findByInvoiceNumberContainingIgnoreCase(String invoiceNumber);
+
+    List<PurchaseInvoice> findByEmissionDateBetween(LocalDate start, LocalDate end);
+
+    List<PurchaseInvoice> findByTotalAmountGreaterThanEqual(BigDecimal minAmount);
+}

@@ -1,0 +1,3 @@
+# Los respaldos de base de datos (CH-M01-07) no se versionan.
+*
+!.gitignore

@@ -1,0 +1,166 @@
+src/api/purchase-invoices.ts(5,3): error TS6196: 'CreateSupplierRequest' is declared but never used.
+src/main.ts(26,15): error TS18047: 'registration.installing' is possibly 'null'.
+src/router/index.ts(41,128): error TS2554: Expected 3-6 arguments, but got 1.
+src/router/index.ts(41,128): error TS2322: Type 'HTMLElement' is not assignable to type 'void | Promise<void>'.
+src/tests/module2/availability-indicator.test.ts(1,32): error TS6133: 'vi' is declared but its value is never read.
+src/tests/module2/availability-indicator.test.ts(21,7): error TS2353: Object literal may only specify known properties, and 'params' does not exist in type 'RequestOptions'.
+src/tests/module2/availability-indicator.test.ts(33,7): error TS2353: Object literal may only specify known properties, and 'params' does not exist in type 'RequestOptions'.
+src/tests/module2/category.test.ts(1,44): error TS6133: 'vi' is declared but its value is never read.
+src/tests/module2/category.test.ts(3,51): error TS6196: 'UpdateCategoryRequest' is declared but never used.
+src/tests/module2/category.test.ts(3,80): error TS2307: Cannot find module '../api/types' or its corresponding type declarations.
+src/tests/module2/inventory-adjustment.test.ts(1,32): error TS6133: 'vi' is declared but its value is never read.
+src/tests/module2/product-simple.test.ts(1,44): error TS6133: 'vi' is declared but its value is never read.
+src/tests/module2/product-simple.test.ts(6,8): error TS2307: Cannot find module '../api/types' or its corresponding type declarations.
+src/tests/module2/promotion.test.ts(1,32): error TS6133: 'vi' is declared but its value is never read.
+src/tests/module2/purchase-invoice.test.ts(1,32): error TS6133: 'vi' is declared but its value is never read.
+src/tests/module2/recipe.test.ts(1,32): error TS6133: 'vi' is declared but its value is never read.
+src/tests/module2/supplier.test.ts(1,32): error TS6133: 'vi' is declared but its value is never read.
+src/tests/module2/supply.test.ts(1,32): error TS6133: 'vi' is declared but its value is never read.
+src/tests/module2/supply.test.ts(15,7): error TS2322: Type '"kg"' is not assignable to type '"g" | "ml" | "und"'.
+src/views/ajustes-inventario.ts(1,24): error TS6133: 'isOffline' is declared but its value is never read.
+src/views/ajustes-inventario.ts(4,62): error TS1484: 'FieldHandle' is a type and must be imported using a type-only import when 'verbatimModuleSyntax' is enabled.
+src/views/ajustes-inventario.ts(4,62): error TS6133: 'FieldHandle' is declared but its value is never read.
+src/views/ajustes-inventario.ts(4,99): error TS2459: Module '"../ui/dom"' declares 'buildField' locally, but it is not exported.
+src/views/ajustes-inventario.ts(4,99): error TS6133: 'buildField' is declared but its value is never read.
+src/views/ajustes-inventario.ts(4,111): error TS6133: 'checkboxField' is declared but its value is never read.
+src/views/ajustes-inventario.ts(7,15): error TS6196: 'SupplyRecord' is declared but never used.
+src/views/ajustes-inventario.ts(105,3): error TS6133: 'onDelete' is declared but its value is never read.
+src/views/ajustes-inventario.ts(201,13): error TS2304: Cannot find name 'markSynced'.
+src/views/categorias.ts(1,24): error TS6133: 'isOffline' is declared but its value is never read.
+src/views/categorias.ts(5,1): error TS6192: All imports in import declaration are unused.
+src/views/categorias.ts(57,18): error TS6133: 'handleSaveCategory' is declared but its value is never read.
+src/views/categorias.ts(90,39): error TS2554: Expected 4 arguments, but got 2.
+src/views/categorias.ts(114,19): error TS6133: 'e' is declared but its value is never read.
+src/views/categorias.ts(126,70): error TS6133: 'onEdit' is declared but its value is never read.
+src/views/categorias.ts(126,83): error TS6133: 'onToggle' is declared but its value is never read.
+src/views/categorias.ts(150,37): error TS6133: 'region' is declared but its value is never read.
+src/views/facturas-compra.ts(1,24): error TS6133: 'isOffline' is declared but its value is never read.
+src/views/facturas-compra.ts(4,62): error TS1484: 'FieldHandle' is a type and must be imported using a type-only import when 'verbatimModuleSyntax' is enabled.
+src/views/facturas-compra.ts(4,62): error TS6133: 'FieldHandle' is declared but its value is never read.
+src/views/facturas-compra.ts(4,99): error TS2459: Module '"../ui/dom"' declares 'buildField' locally, but it is not exported.
+src/views/facturas-compra.ts(4,99): error TS6133: 'buildField' is declared but its value is never read.
+src/views/facturas-compra.ts(5,35): error TS6196: 'PurchaseDetailDto' is declared but never used.
+src/views/facturas-compra.ts(5,54): error TS6196: 'SupplierDto' is declared but never used.
+src/views/facturas-compra.ts(6,15): error TS2305: Module '"../db/index"' has no exported member 'PurchaseInvoiceRecord'.
+src/views/facturas-compra.ts(6,38): error TS2305: Module '"../db/index"' has no exported member 'PurchaseDetailRecord'.
+src/views/facturas-compra.ts(108,3): error TS6133: 'onAddDetail' is declared but its value is never read.
+src/views/facturas-compra.ts(201,31): error TS2304: Cannot find name 'listPurchaseDetails'.
+src/views/facturas-compra.ts(201,58): error TS7006: Parameter 'd' implicitly has an 'any' type.
+src/views/facturas-compra.ts(212,13): error TS2304: Cannot find name 'markSynced'.
+src/views/facturas-compra.ts(213,13): error TS2304: Cannot find name 'markSynced'.
+src/views/indicador-disponibilidad.ts(9,3): error TS6133: 'productoId' is declared but its value is never read.
+src/views/indicador-disponibilidad.ts(16,21): error TS2304: Cannot find name 'el'.
+src/views/indicador-disponibilidad.ts(19,24): error TS2304: Cannot find name 'el'.
+src/views/indicador-disponibilidad.ts(20,5): error TS2304: Cannot find name 'el'.
+src/views/indicador-disponibilidad.ts(27,9): error TS6133: 'disponibleTotal' is declared but its value is never read.
+src/views/indicador-disponibilidad.ts(53,17): error TS2304: Cannot find name 'el'.
+src/views/indicador-disponibilidad.ts(54,27): error TS2304: Cannot find name 'el'.
+src/views/indicador-disponibilidad.ts(57,20): error TS2304: Cannot find name 'el'.
+src/views/indicador-disponibilidad.ts(63,19): error TS2304: Cannot find name 'el'.
+src/views/indicador-disponibilidad.ts(76,25): error TS2304: Cannot find name 'el'.
+src/views/indicador-disponibilidad.ts(77,30): error TS2304: Cannot find name 'el'.
+src/views/indicador-disponibilidad.ts(79,26): error TS2304: Cannot find name 'el'.
+src/views/indicador-disponibilidad.ts(96,23): error TS2304: Cannot find name 'el'.
+src/views/indicador-disponibilidad.ts(98,18): error TS2304: Cannot find name 'el'.
+src/views/indicador-disponibilidad.ts(102,24): error TS2304: Cannot find name 'el'.
+src/views/indicador-disponibilidad.ts(109,5): error TS2304: Cannot find name 'renderLoading'.
+src/views/indicador-disponibilidad.ts(112,9): error TS6133: 'productoData' is declared but its value is never read.
+src/views/indicador-disponibilidad.ts(113,9): error TS6133: 'insumoData' is declared but its value is never read.
+src/views/indicador-disponibilidad.ts(125,33): error TS2304: Cannot find name 'esCompuesto'.
+src/views/indicador-disponibilidad.ts(133,7): error TS2304: Cannot find name 'esCompuesto'.
+src/views/indicador-disponibilidad.ts(141,5): error TS2304: Cannot find name 'updateNetworkIndicators'.
+src/views/indicador-disponibilidad.ts(144,5): error TS2304: Cannot find name 'renderError'.
+src/views/indicador-disponibilidad.ts(144,25): error TS2304: Cannot find name 'errorMessage'.
+src/views/insumos.ts(1,24): error TS6133: 'isOffline' is declared but its value is never read.
+src/views/insumos.ts(2,24): error TS6133: 'createSupply' is declared but its value is never read.
+src/views/insumos.ts(2,38): error TS6133: 'updateSupply' is declared but its value is never read.
+src/views/insumos.ts(58,35): error TS6133: 'region' is declared but its value is never read.
+src/views/productos-compuesto.ts(1,24): error TS6133: 'isOffline' is declared but its value is never read.
+src/views/productos-compuesto.ts(2,60): error TS6133: 'deleteRecipe' is declared but its value is never read.
+src/views/productos-compuesto.ts(4,62): error TS1484: 'FieldHandle' is a type and must be imported using a type-only import when 'verbatimModuleSyntax' is enabled.
+src/views/productos-compuesto.ts(4,62): error TS6133: 'FieldHandle' is declared but its value is never read.
+src/views/productos-compuesto.ts(4,99): error TS6133: 'checkboxField' is declared but its value is never read.
+src/views/productos-compuesto.ts(4,114): error TS2459: Module '"../ui/dom"' declares 'buildField' locally, but it is not exported.
+src/views/productos-compuesto.ts(4,114): error TS6133: 'buildField' is declared but its value is never read.
+src/views/productos-compuesto.ts(5,15): error TS6196: 'ProductCompositeDto' is declared but never used.
+src/views/productos-compuesto.ts(5,51): error TS6196: 'CreateRecipeRequest' is declared but never used.
+src/views/productos-compuesto.ts(6,36): error TS6196: 'SupplyRecord' is declared but never used.
+src/views/productos-compuesto.ts(6,50): error TS2305: Module '"../db/index"' has no exported member 'RecipeLineRecord'.
+src/views/productos-compuesto.ts(46,10): error TS6133: 'makeToggleButton' is declared but its value is never read.
+src/views/productos-compuesto.ts(120,3): error TS6133: 'onToggleStock' is declared but its value is never read.
+src/views/productos-compuesto.ts(154,44): error TS6133: 'l' is declared but its value is never read.
+src/views/productos-compuesto.ts(154,60): error TS6133: 'id' is declared but its value is never read.
+src/views/productos-compuesto.ts(209,31): error TS2339: Property 'stock_current' does not exist on type 'ProductCompositeDto'.
+src/views/productos-compuesto.ts(220,15): error TS6133: 'exists' is declared but its value is never read.
+src/views/productos-compuesto.ts(228,13): error TS2304: Cannot find name 'markSynced'.
+src/views/productos-compuesto.ts(271,13): error TS6133: 'products' is declared but its value is never read.
+src/views/productos-simple.ts(1,24): error TS6133: 'isOffline' is declared but its value is never read.
+src/views/productos-simple.ts(4,62): error TS1484: 'FieldHandle' is a type and must be imported using a type-only import when 'verbatimModuleSyntax' is enabled.
+src/views/productos-simple.ts(4,62): error TS6133: 'FieldHandle' is declared but its value is never read.
+src/views/productos-simple.ts(4,101): error TS2459: Module '"../ui/dom"' declares 'buildField' locally, but it is not exported.
+src/views/productos-simple.ts(4,101): error TS6133: 'buildField' is declared but its value is never read.
+src/views/productos-simple.ts(5,33): error TS6196: 'CreateProductSimpleRequest' is declared but never used.
+src/views/productos-simple.ts(57,24): error TS2304: Cannot find name 'selectField'.
+src/views/productos-simple.ts(136,23): error TS2304: Cannot find name 'makeToggleButton'.
+src/views/productos-simple.ts(218,13): error TS2304: Cannot find name 'markSynced'.
+src/views/productos-simple.ts(256,34): error TS2339: Property 'stock_current' does not exist on type 'ProductCompositeDto | ProductSimpleDto'.
+  Property 'stock_current' does not exist on type 'ProductCompositeDto'.
+src/views/productos-simple.ts(287,79): error TS2304: Cannot find name 'onEdit'.
+src/views/productos-simple.ts(287,87): error TS2304: Cannot find name 'onToggleStock'.
+src/views/productos-simple.ts(304,9): error TS6133: 'id' is declared but its value is never read.
+src/views/promociones.ts(1,24): error TS6133: 'isOffline' is declared but its value is never read.
+src/views/promociones.ts(2,60): error TS6133: 'activatePromotion' is declared but its value is never read.
+src/views/promociones.ts(2,79): error TS6133: 'deactivatePromotion' is declared but its value is never read.
+src/views/promociones.ts(4,62): error TS1484: 'FieldHandle' is a type and must be imported using a type-only import when 'verbatimModuleSyntax' is enabled.
+src/views/promociones.ts(4,62): error TS6133: 'FieldHandle' is declared but its value is never read.
+src/views/promociones.ts(4,99): error TS2459: Module '"../ui/dom"' declares 'buildField' locally, but it is not exported.
+src/views/promociones.ts(4,99): error TS6133: 'buildField' is declared but its value is never read.
+src/views/promociones.ts(5,29): error TS6196: 'CreatePromotionRequest' is declared but never used.
+src/views/promociones.ts(5,53): error TS6196: 'UpdatePromotionRequest' is declared but never used.
+src/views/promociones.ts(121,22): error TS2304: Cannot find name 'checkboxField'.
+src/views/promociones.ts(153,11): error TS2552: Cannot find name 'startCtrl'. Did you mean 'targetCtrl'?
+src/views/promociones.ts(157,11): error TS2304: Cannot find name 'endCtrl'.
+src/views/promociones.ts(226,47): error TS6133: 'p' is declared but its value is never read.
+src/views/promociones.ts(226,63): error TS6133: 'id' is declared but its value is never read.
+src/views/promociones.ts(302,13): error TS2304: Cannot find name 'markSynced'.
+src/views/promociones.ts(359,11): error TS2353: Object literal may only specify known properties, and 'is_active' does not exist in type 'CreatePromotionRequest'.
+src/views/proveedores.ts(1,24): error TS6133: 'isOffline' is declared but its value is never read.
+src/views/proveedores.ts(2,57): error TS6133: 'activateSupplier' is declared but its value is never read.
+src/views/proveedores.ts(2,75): error TS6133: 'deactivateSupplier' is declared but its value is never read.
+src/views/proveedores.ts(4,62): error TS1484: 'FieldHandle' is a type and must be imported using a type-only import when 'verbatimModuleSyntax' is enabled.
+src/views/proveedores.ts(4,62): error TS6133: 'FieldHandle' is declared but its value is never read.
+src/views/proveedores.ts(4,86): error TS6133: 'selectField' is declared but its value is never read.
+src/views/proveedores.ts(4,99): error TS2459: Module '"../ui/dom"' declares 'buildField' locally, but it is not exported.
+src/views/proveedores.ts(4,99): error TS6133: 'buildField' is declared but its value is never read.
+src/views/proveedores.ts(5,28): error TS6196: 'CreateSupplierRequest' is declared but never used.
+src/views/proveedores.ts(6,15): error TS2724: '"../db/index"' has no exported member named 'SupplierRecord'. Did you mean 'SupplyRecord'?
+src/views/proveedores.ts(83,22): error TS2304: Cannot find name 'checkboxField'.
+src/views/proveedores.ts(164,45): error TS6133: 's' is declared but its value is never read.
+src/views/proveedores.ts(164,61): error TS6133: 'id' is declared but its value is never read.
+src/views/proveedores.ts(215,26): error TS2339: Property 'unit_base' does not exist on type 'SupplierDto'.
+src/views/proveedores.ts(216,30): error TS2339: Property 'unit_purchase' does not exist on type 'SupplierDto'.
+src/views/proveedores.ts(217,34): error TS2339: Property 'conversion_factor' does not exist on type 'SupplierDto'.
+src/views/proveedores.ts(218,26): error TS2339: Property 'unit_cost' does not exist on type 'SupplierDto'.
+src/views/proveedores.ts(219,30): error TS2339: Property 'stock_current' does not exist on type 'SupplierDto'.
+src/views/proveedores.ts(220,26): error TS2339: Property 'min_stock' does not exist on type 'SupplierDto'.
+src/views/proveedores.ts(226,13): error TS2304: Cannot find name 'markSynced'.
+src/views/proveedores.ts(253,30): error TS2339: Property 'unit_base' does not exist on type 'SupplierDto'.
+src/views/proveedores.ts(254,34): error TS2339: Property 'unit_purchase' does not exist on type 'SupplierDto'.
+src/views/proveedores.ts(255,38): error TS2339: Property 'conversion_factor' does not exist on type 'SupplierDto'.
+src/views/proveedores.ts(256,30): error TS2339: Property 'unit_cost' does not exist on type 'SupplierDto'.
+src/views/proveedores.ts(257,34): error TS2339: Property 'stock_current' does not exist on type 'SupplierDto'.
+src/views/proveedores.ts(258,30): error TS2339: Property 'min_stock' does not exist on type 'SupplierDto'.
+src/views/proveedores.ts(277,30): error TS2339: Property 'unit_base' does not exist on type 'SupplierDto'.
+src/views/proveedores.ts(278,34): error TS2339: Property 'unit_purchase' does not exist on type 'SupplierDto'.
+src/views/proveedores.ts(279,38): error TS2339: Property 'conversion_factor' does not exist on type 'SupplierDto'.
+src/views/proveedores.ts(280,30): error TS2339: Property 'unit_cost' does not exist on type 'SupplierDto'.
+src/views/proveedores.ts(281,34): error TS2339: Property 'stock_current' does not exist on type 'SupplierDto'.
+src/views/proveedores.ts(282,30): error TS2339: Property 'min_stock' does not exist on type 'SupplierDto'.
+src/views/terminales.ts(107,22): error TS2339: Property 'active' does not exist on type 'TerminalDto'.
+src/views/terminales.ts(176,16): error TS2339: Property 'active' does not exist on type 'TerminalRow'.
+src/views/terminales.ts(177,15): error TS2339: Property 'active' does not exist on type 'TerminalRow'.
+src/views/terminales.ts(243,16): error TS6133: 'toggleStatus' is declared but its value is never read.
+src/views/terminales.ts(244,27): error TS2339: Property 'active' does not exist on type 'TerminalRow'.
+src/views/terminales.ts(301,42): error TS2304: Cannot find name 'checkboxField'.
+src/views/terminales.ts(301,83): error TS2339: Property 'active' does not exist on type 'TerminalRow'.
+src/views/terminales.ts(328,70): error TS2339: Property 'active' does not exist on type 'TerminalRow'.

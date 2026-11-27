@@ -6,7 +6,7 @@ import java.time.LocalDateTime;
 
 @Entity
 @Table(name = "detalles_comanda")
-public class DetalleComanda {
+public class DetalleComanda extends Auditable {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -38,7 +38,7 @@ public class DetalleComanda {
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "id_admin_anulacion")
-    private Usuario adminAnulacion;
+    private User adminAnulacion;
 
     @Column(name = "motivo_anulacion", length = 150)
     private String motivoAnulacion;
@@ -69,8 +69,8 @@ public class DetalleComanda {
     public LocalDateTime getHoraEmisionKds() { return horaEmisionKds; }
     public void setHoraEmisionKds(LocalDateTime horaEmisionKds) { this.horaEmisionKds = horaEmisionKds; }
 
-    public Usuario getAdminAnulacion() { return adminAnulacion; }
-    public void setAdminAnulacion(Usuario adminAnulacion) { this.adminAnulacion = adminAnulacion; }
+    public User getAdminAnulacion() { return adminAnulacion; }
+    public void setAdminAnulacion(User adminAnulacion) { this.adminAnulacion = adminAnulacion; }
 
     public String getMotivoAnulacion() { return motivoAnulacion; }
     public void setMotivoAnulacion(String motivoAnulacion) { this.motivoAnulacion = motivoAnulacion; }

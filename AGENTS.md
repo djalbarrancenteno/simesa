@@ -1,0 +1,1 @@
+Operación 100% Offline/LAN: Prohibido cargar fuentes, iconos, scripts o estilos desde CDNs externos; toda dependencia debe instalarse localmente en node_modules. Tanto el backend como el servidor frontend deben escuchar en 0.0.0.0 y aceptar peticiones CORS desde la red local (192.168.x.x).

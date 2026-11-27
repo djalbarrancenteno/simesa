@@ -5,7 +5,7 @@ import jakarta.persistence.*;
 
 @Entity
 @Table(name = "comanda_mesas")
-public class ComandaMesa {
+public class ComandaMesa extends Auditable {
 
     @EmbeddedId
     private ComandaMesaId id = new ComandaMesaId();

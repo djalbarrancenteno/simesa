@@ -6,7 +6,7 @@ import java.time.LocalDate;
 
 @Entity
 @Table(name = "facturas_compra")
-public class FacturaCompra {
+public class FacturaCompra extends Auditable {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

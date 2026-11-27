@@ -1,60 +1,100 @@
-import './style.css'
-import heroImg from './assets/hero.png'
-import typescriptLogo from './assets/typescript.svg'
-import viteLogo from './assets/vite.svg'
-import { setupCounter } from './counter.ts'
+import './style.css';
 
-document.querySelector<HTMLDivElement>('#app')!.innerHTML = `
-<section id="center">
-  <div class="hero">
-    <img src="${heroImg}" class="base" width="170" height="179">
-    <img src="${typescriptLogo}" class="framework" alt="TypeScript logo"/>
-    <img src="${viteLogo}" class="vite" alt="Vite logo" />
-  </div>
-  <div>
-    <h1>Get started</h1>
-    <p>Edit <code>src/main.ts</code> and save to test <code>HMR</code></p>
-  </div>
-  <button id="counter" type="button" class="counter"></button>
-</section>
+import { getSessionRequest } from './api/auth';
+import { ApiError } from './api/http';
+import { clearSession, restoreSession, setCurrentUser } from './auth/session';
+import { seedRolesIfEmpty } from './db/index';
+import { startRouter } from './router/index';
+import { toast, updateNetworkIndicators } from './ui/dom';
 
-<div class="ticks"></div>
+const appRoot = document.querySelector<HTMLDivElement>('#app');
+if (!appRoot) throw new Error('No se encontró el contenedor #app.');
 
-<section id="next-steps">
-  <div id="docs">
-    <svg class="icon" role="presentation" aria-hidden="true"><use href="/icons.svg#documentation-icon"></use></svg>
-    <h2>Documentation</h2>
-    <p>Your questions, answered</p>
-    <ul>
-      <li>
-        <a href="https://vite.dev/" target="_blank">
-          <img class="logo" src="${viteLogo}" alt="" />
-          Explore Vite
-        </a>
-      </li>
-      <li>
-        <a href="https://www.typescriptlang.org" target="_blank">
-          <img class="button-icon" src="${typescriptLogo}" alt="">
-          Learn more
-        </a>
-      </li>
-    </ul>
-  </div>
-  <div id="social">
-    <svg class="icon" role="presentation" aria-hidden="true"><use href="/icons.svg#social-icon"></use></svg>
-    <h2>Connect with us</h2>
-    <p>Join the Vite community</p>
-    <ul>
-      <li><a href="https://github.com/vitejs/vite" target="_blank"><svg class="button-icon" role="presentation" aria-hidden="true"><use href="/icons.svg#github-icon"></use></svg>GitHub</a></li>
-      <li><a href="https://chat.vite.dev/" target="_blank"><svg class="button-icon" role="presentation" aria-hidden="true"><use href="/icons.svg#discord-icon"></use></svg>Discord</a></li>
-      <li><a href="https://x.com/vite_js" target="_blank"><svg class="button-icon" role="presentation" aria-hidden="true"><use href="/icons.svg#x-icon"></use></svg>X.com</a></li>
-      <li><a href="https://bsky.app/profile/vite.dev" target="_blank"><svg class="button-icon" role="presentation" aria-hidden="true"><use href="/icons.svg#bluesky-icon"></use></svg>Bluesky</a></li>
-    </ul>
-  </div>
-</section>
+/* ------------------------ Service Worker (PWA) -------------------------- */
 
-<div class="ticks"></div>
-<section id="spacer"></section>
-`
+function registerServiceWorker(): void {
+  if (!('serviceWorker' in window.navigator)) return;
+  window.addEventListener('load', () => {
+    window.navigator.serviceWorker
+      .register('/sw.js')
+      .then((registration) => {
+        console.info('Service Worker de SIMESA registrado.');
 
-setupCounter(document.querySelector<HTMLButtonElement>('#counter')!)
+        // Escuchar `updatefound` para notificar al usuario cuando haya una
+        // nueva versión del SW lista para tomar control.
+        registration.installing?.addEventListener('statechange', () => {
+          if (registration.installing.state === 'installed') {
+            if (navigator.serviceWorker.controller) {
+              // Nueva SW taking control; la app se actualizará en la próxima navegación.
+              console.info('Nueva versión de Service Worker instalada y lista para tomar control.');
+            } else {
+              // SW instalado pero aún sin controlador (offline primero).
+              console.info('Nueva versión de Service Worker instalada, sin controlador activo aún.');
+            }
+          }
+        });
+      })
+      .catch((error: unknown) => {
+        console.warn('No se pudo registrar el Service Worker:', error);
+      });
+  });
+}
+
+/* ------------------------- Indicador de red ----------------------------- */
+
+function bindNetworkEvents(): void {
+  window.addEventListener('online', () => {
+    updateNetworkIndicators();
+    toast('Conexión restablecida.', 'success');
+  });
+  window.addEventListener('offline', () => {
+    updateNetworkIndicators();
+    toast('Sin conexión: la app trabajará con los datos locales.', 'info');
+  });
+}
+
+/* --------------------- Expiración de la sesión -------------------------- */
+
+function bindSessionEvents(): void {
+  window.addEventListener('simesa:session-expired', () => {
+    clearSession();
+    toast('Su sesión expiró. Inicie sesión nuevamente.', 'error');
+    if (window.location.hash !== '#/login') window.location.hash = '#/login';
+  });
+}
+
+/* --------------------------- Arranque ----------------------------------- */
+
+async function bootstrap(): Promise<void> {
+  registerServiceWorker();
+  bindNetworkEvents();
+  bindSessionEvents();
+
+  // Espejo local de roles del Módulo 1 (idempotente).
+  try {
+    await seedRolesIfEmpty();
+  } catch (error) {
+    console.warn('No se pudo inicializar la base local:', error);
+  }
+
+  // Restaura token + usuario desde sessionStorage (ver auth/token.ts).
+  const restored = restoreSession();
+
+  if (restored) {
+    // Refresca la sesión contra el backend (RF-01/RF-05) para validar el token.
+    try {
+      const session = await getSessionRequest();
+      setCurrentUser(session.user);
+    } catch (error) {
+      if (error instanceof ApiError && (error.status === 401 || error.status === 403)) {
+        clearSession();
+      }
+      // status 0 (sin red): se conserva la sesión local restaurada.
+    }
+  }
+
+  updateNetworkIndicators();
+  startRouter(appRoot!);
+}
+
+void bootstrap();

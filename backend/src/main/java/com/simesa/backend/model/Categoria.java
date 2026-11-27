@@ -4,7 +4,7 @@ import jakarta.persistence.*;
 
 @Entity
 @Table(name = "categorias")
-public class Categoria {
+public class Categoria extends Auditable {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

@@ -5,7 +5,7 @@ import java.math.BigDecimal;
 
 @Entity
 @Table(name = "pagos_factura")
-public class PagoFactura {
+public class PagoFactura extends Auditable {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

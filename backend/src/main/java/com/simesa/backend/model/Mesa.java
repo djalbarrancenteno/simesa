@@ -4,7 +4,7 @@ import jakarta.persistence.*;
 
 @Entity
 @Table(name = "mesas")
-public class Mesa {
+public class Mesa extends Auditable {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

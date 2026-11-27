@@ -6,7 +6,7 @@ import java.util.UUID;
 
 @Entity
 @Table(name = "comandas")
-public class Comanda {
+public class Comanda extends Auditable {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -18,7 +18,7 @@ public class Comanda {
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "id_mesonero", nullable = false)
-    private Usuario mesonero;
+    private User mesonero;
 
     @Column(name = "fecha_apertura", nullable = false)
     private LocalDateTime fechaApertura;
@@ -37,8 +37,8 @@ public class Comanda {
     public UUID getUuidOffline() { return uuidOffline; }
     public void setUuidOffline(UUID uuidOffline) { this.uuidOffline = uuidOffline; }
 
-    public Usuario getMesonero() { return mesonero; }
-    public void setMesonero(Usuario mesonero) { this.mesonero = mesonero; }
+    public User getMesonero() { return mesonero; }
+    public void setMesonero(User mesonero) { this.mesonero = mesonero; }
 
     public LocalDateTime getFechaApertura() { return fechaApertura; }
     public void setFechaApertura(LocalDateTime fechaApertura) { this.fechaApertura = fechaApertura; }

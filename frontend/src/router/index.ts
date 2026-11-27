@@ -1,0 +1,124 @@
+import type { Role } from '../api/types';
+import { getCurrentUser } from '../auth/session';
+import { renderInDevelopment } from '../views/inDevelopment';
+import { renderLogin } from '../views/login';
+import { renderNotAuthorized } from '../views/notAuthorized';
+import { renderPanel } from '../views/panel';
+import { renderTerminales } from '../views/terminales';
+import { renderUsuarios } from '../views/usuarios';
+import { renderCategorias } from '../views/categorias';
+import { renderProductosSimple } from '../views/productos-simple';
+import { renderProductosCompuesto } from '../views/productos-compuesto';
+import { renderIndicadorDisponibilidad } from '../views/indicador-disponibilidad';
+import { renderPromociones } from '../views/promociones';
+import { renderInsumos } from '../views/insumos';
+import { renderProveedores } from '../views/proveedores';
+import { renderFacturasCompra } from '../views/facturas-compra';
+import { renderAjustesInventario } from '../views/ajustes-inventario';
+import { buildShell } from '../views/shell';
+import { updateNetworkIndicators } from '../ui/dom';
+
+/**
+ * Router por hash (#/…) de SIMESA.
+ * Guardias:
+ *  - sin sesión válida → #/login;
+ *  - con sesión → sección correspondiente al rol (RBAC, RF-02);
+ *  - sección sin permiso para el rol → vista "No autorizado".
+ */
+interface RouteDef {
+  section: string;
+  roles?: readonly Role[];
+  render: (content: HTMLElement, params: string[]) => void | Promise<void>;
+}
+
+const routes: Record<string, RouteDef> = {
+  panel: { section: 'panel', render: (content) => renderPanel(content) },
+  usuarios: { section: 'usuarios', roles: ['admin'], render: (content) => renderUsuarios(content) },
+  terminales: { section: 'terminales', roles: ['admin'], render: (content) => renderTerminales(content) },
+  categorias: { section: 'categorias', roles: ['admin'], render: (content) => renderCategorias(content) },
+  productos_simple: { section: 'productos_simple', roles: ['admin', 'waiter'], render: (content) => renderProductosSimple(content) },
+  productos_compuesto: { section: 'productos_compuesto', roles: ['admin'], render: (content) => renderProductosCompuesto(content) },
+  indicador_disponibilidad: { section: 'indicador_disponibilidad', roles: ['admin', 'waiter', 'kitchen'], render: (content) => renderIndicadorDisponibilidad(content) },
+  promociones: { section: 'promociones', roles: ['admin'], render: (content) => renderPromociones(content) },
+  insumos: { section: 'insumos', roles: ['admin'], render: (content) => renderInsumos(content) },
+  proveedores: { section: 'proveedores', roles: ['admin'], render: (content) => renderProveedores(content) },
+  facturas_compra: { section: 'facturas_compra', roles: ['admin'], render: (content) => renderFacturasCompra(content) },
+  ajustes_inventario: { section: 'ajustes_inventario', roles: ['admin'], render: (content) => renderAjustesInventario(content) },
+  salon: {
+    section: 'salon',
+    roles: ['admin', 'waiter'],
+    render: (content) => renderInDevelopment(content, 'Salón y Mesas'),
+  },
+  cocina: {
+    section: 'cocina',
+    roles: ['admin', 'kitchen'],
+    render: (content) => renderInDevelopment(content, 'Despacho a Cocina (KDS)'),
+  },
+  caja: {
+    section: 'caja',
+    roles: ['admin', 'cashier'],
+    render: (content) => renderInDevelopment(content, 'Caja y Facturación'),
+  },
+};
+
+interface ParsedRoute {
+  name: string;
+  params: string[];
+}
+
+function parseHash(): ParsedRoute {
+  const raw = window.location.hash.replace(/^#\/?/, '');
+  const parts = raw
+    .split('/')
+    .map((part) => part.trim())
+    .filter((part) => part.length > 0)
+    .map((part) => decodeURIComponent(part));
+  return { name: parts[0] ?? '', params: parts.slice(1) };
+}
+
+export function startRouter(root: HTMLElement): void {
+  window.addEventListener('hashchange', () => {
+    void dispatch(root);
+  });
+  void dispatch(root);
+}
+
+async function dispatch(root: HTMLElement): Promise<void> {
+  const user = getCurrentUser();
+  const { name, params } = parseHash();
+
+  // Guardia de sesión: sin token/usuario → login.
+  if (!user) {
+    if (name !== '' && name !== 'login') {
+      window.location.hash = '#/login';
+      return;
+    }
+    root.innerHTML = '';
+    renderLogin(root);
+    updateNetworkIndicators();
+    return;
+  }
+
+  // Con sesión: la ruta de login redirige al panel.
+  if (name === '' || name === 'login' || !routes[name]) {
+    window.location.hash = '#/panel';
+    return;
+  }
+
+  const route = routes[name];
+  if (route.roles && !route.roles.includes(user.role)) {
+    root.innerHTML = '';
+    const shell = buildShell(user, '');
+    root.appendChild(shell.element);
+    renderNotAuthorized(shell.content);
+    updateNetworkIndicators();
+    return;
+  }
+
+  const shell = buildShell(user, route.section);
+  root.innerHTML = '';
+  root.appendChild(shell.element);
+  updateNetworkIndicators();
+  await route.render(shell.content, params);
+  shell.content.focus({ preventScroll: true });
+}

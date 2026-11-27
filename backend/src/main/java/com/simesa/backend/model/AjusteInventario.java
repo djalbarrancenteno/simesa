@@ -6,7 +6,7 @@ import java.time.LocalDateTime;
 
 @Entity
 @Table(name = "ajustes_inventario")
-public class AjusteInventario {
+public class AjusteInventario extends Auditable {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -19,7 +19,7 @@ public class AjusteInventario {
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "id_usuario_admin", nullable = false)
-    private Usuario usuarioAdmin;
+    private User usuarioAdmin;
 
     @Column(name = "tipo_motivo", length = 40)
     private String tipoMotivo;
@@ -38,8 +38,8 @@ public class AjusteInventario {
     public Insumo getInsumo() { return insumo; }
     public void setInsumo(Insumo insumo) { this.insumo = insumo; }
 
-    public Usuario getUsuarioAdmin() { return usuarioAdmin; }
-    public void setUsuarioAdmin(Usuario usuarioAdmin) { this.usuarioAdmin = usuarioAdmin; }
+    public User getUsuarioAdmin() { return usuarioAdmin; }
+    public void setUsuarioAdmin(User usuarioAdmin) { this.usuarioAdmin = usuarioAdmin; }
 
     public String getTipoMotivo() { return tipoMotivo; }
     public void setTipoMotivo(String tipoMotivo) { this.tipoMotivo = tipoMotivo; }
