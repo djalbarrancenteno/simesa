@@ -9,6 +9,7 @@ import type { DiningTableRecord, SectorRecord } from '../db';
 import { flushSyncQueue } from '../sync/orders';
 import { confirmDialog, openDialog } from '../ui/dialog';
 import { el, noticeBanner, renderError, renderLoading, selectField, textField, toast } from '../ui/dom';
+import { mountReadyNotifications } from './kdsNotifications';
 
 /** Etiquetas en español de los estados de mesa (solo presentación; espejo de TableStatus.java). */
 const TABLE_STATUS_LABELS: Record<TableStatus, string> = {
@@ -38,7 +39,8 @@ export async function renderSalon(content: HTMLElement): Promise<void> {
   const filterBar = el('div', { class: 'toolbar' });
   const sectorsRegion = el('div', { class: 'list-region' });
   const tablesRegion = el('div', { class: 'list-region' });
-  content.append(syncBar, sectorsRegion, filterBar, tablesRegion);
+  const readyRegion = el('div', { class: 'ready-region' });
+  content.append(syncBar, readyRegion, sectorsRegion, filterBar, tablesRegion);
 
   const sectorFilterSelect = el('select', { class: 'input', 'aria-label': 'Filtrar por sector' });
   const statusFilterSelect = el('select', { class: 'input', 'aria-label': 'Filtrar por estado' });
@@ -415,4 +417,5 @@ export async function renderSalon(content: HTMLElement): Promise<void> {
   renderSyncBar();
   void loadSectors();
   void loadTables();
+  mountReadyNotifications(readyRegion);
 }

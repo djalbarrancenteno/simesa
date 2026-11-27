@@ -15,10 +15,19 @@
  *
  * Sin dependencias externas: wrappers propios sobre la API IndexedDB.
  */
-import type { AreaType, ItemStatus, OrderStatus, Role, SyncStatus, TableStatus } from '../api/types';
+import type {
+  AreaType,
+  ItemStatus,
+  KdsQueueOrderDto,
+  OrderStatus,
+  PreparationAreaDto,
+  Role,
+  SyncStatus,
+  TableStatus,
+} from '../api/types';
 
 export const DB_NAME = 'simesa-db';
-export const DB_VERSION = 2;
+export const DB_VERSION = 3;
 
 export const STORE_ROLES = 'roles';
 export const STORE_USERS = 'users';
@@ -40,6 +49,13 @@ export const STORE_SECTORS = 'sectors';
 export const STORE_TABLES = 'tables';
 /** Cola de sincronización offline: comandas con clave `clientUuid` (CH-M03-08). */
 export const STORE_ORDERS = 'orders';
+
+/* ---------------------- Módulo 4: Despacho KDS ---------------------- */
+export const STORE_PREPARATION_AREAS = 'preparation_areas';
+/** Caché de la última cola KDS conocida, por filtro de área ('ALL' = sin filtro). */
+export const STORE_KDS_QUEUE_CACHE = 'kds_queue_cache';
+/** Acciones KDS encoladas mientras no hay conexión (PATCH mínimo `{ status }`). */
+export const STORE_KDS_PENDING_ACTIONS = 'kds_pending_actions';
 
 /** Última sincronización de un store (epoch ms UTC). */
 export interface SyncMeta {
@@ -251,6 +267,38 @@ export interface OfflineOrderRecord {
   lastConflictMessage: string | null;
 }
 
+/* ---------------------- Módulo 4: registros de despacho ---------------------- */
+
+/** Espejo local de `preparation_areas` (RF-18). */
+export interface PreparationAreaRecord {
+  id: number;
+  name: string;
+  description: string | null;
+  isActive: boolean;
+  categoriesCount: number;
+  createdAt: number;
+  updatedAt?: number;
+}
+
+/** Caché de la última cola KDS conocida para un filtro de área (resiliencia LAN). */
+export interface KdsQueueCacheRecord {
+  /** Nombre exacto del área o 'ALL' cuando la cola no se filtró. */
+  area: string;
+  orders: KdsQueueOrderDto[];
+  /** epoch ms UTC del instante en que se guardó. */
+  cachedAt: number;
+}
+
+/** Acción KDS pendiente de aplicar cuando vuelva la conexión (RFC FIFO por `queuedAt`). */
+export interface KdsPendingActionRecord {
+  id?: number;
+  orderId: number;
+  itemId: number;
+  status: 'PREPARING' | 'READY' | 'DELIVERED';
+  /** epoch ms UTC de entrada en la cola (orden FIFO del volcado). */
+  queuedAt: number;
+}
+
 /* --------------------------- Conexión / upgrade ------------------------- */
 
 let dbPromise: Promise<IDBDatabase> | null = null;
@@ -312,6 +360,16 @@ export function openDb(): Promise<IDBDatabase> {
       }
       if (!db.objectStoreNames.contains(STORE_ORDERS)) {
         db.createObjectStore(STORE_ORDERS, { keyPath: 'clientUuid' });
+      }
+      // Módulo 4: despacho KDS (áreas, caché de cola y acciones pendientes).
+      if (!db.objectStoreNames.contains(STORE_PREPARATION_AREAS)) {
+        db.createObjectStore(STORE_PREPARATION_AREAS, { keyPath: 'id' });
+      }
+      if (!db.objectStoreNames.contains(STORE_KDS_QUEUE_CACHE)) {
+        db.createObjectStore(STORE_KDS_QUEUE_CACHE, { keyPath: 'area' });
+      }
+      if (!db.objectStoreNames.contains(STORE_KDS_PENDING_ACTIONS)) {
+        db.createObjectStore(STORE_KDS_PENDING_ACTIONS, { keyPath: 'id', autoIncrement: true });
       }
     };
     request.onsuccess = () => {
@@ -570,5 +628,60 @@ export async function deleteOfflineOrder(clientUuid: string): Promise<void> {
   const db = await openDb();
   const transaction = db.transaction(STORE_ORDERS, 'readwrite');
   transaction.objectStore(STORE_ORDERS).delete(clientUuid);
+  await txDone(transaction);
+}
+
+/* ---------------------- Módulo 4: áreas, caché KDS y cola de acciones ---------------------- */
+
+/** Guarda el espejo completo de áreas de preparación (reemplazo total; fuente: backend). */
+export async function savePreparationAreas(areas: PreparationAreaDto[]): Promise<void> {
+  await replaceAll(STORE_PREPARATION_AREAS, areas.map((area) => ({
+    id: area.id,
+    name: area.name,
+    description: area.description,
+    isActive: area.isActive,
+    categoriesCount: area.categoriesCount,
+    createdAt: area.createdAt,
+  })));
+  await markSynced(STORE_PREPARATION_AREAS);
+}
+
+/** Guarda la última cola KDS conocida para un filtro de área (upsert por `area`). */
+export async function saveKdsQueueCache(area: string, orders: KdsQueueOrderDto[]): Promise<void> {
+  const db = await openDb();
+  const transaction = db.transaction(STORE_KDS_QUEUE_CACHE, 'readwrite');
+  transaction.objectStore(STORE_KDS_QUEUE_CACHE)
+    .put({ area, orders, cachedAt: Date.now() } satisfies KdsQueueCacheRecord);
+  await txDone(transaction);
+}
+
+/** Última cola KDS cacheada para un filtro de área, si existe. */
+export async function getKdsQueueCache(area: string): Promise<KdsQueueCacheRecord | undefined> {
+  const db = await openDb();
+  const transaction = db.transaction(STORE_KDS_QUEUE_CACHE, 'readonly');
+  return requestToPromise(
+    transaction.objectStore(STORE_KDS_QUEUE_CACHE).get(area) as IDBRequest<KdsQueueCacheRecord | undefined>,
+  );
+}
+
+/** Encola una acción KDS para reintentarla cuando vuelva la conexión. */
+export async function enqueueKdsAction(record: KdsPendingActionRecord): Promise<void> {
+  const db = await openDb();
+  const transaction = db.transaction(STORE_KDS_PENDING_ACTIONS, 'readwrite');
+  transaction.objectStore(STORE_KDS_PENDING_ACTIONS).put(record);
+  await txDone(transaction);
+}
+
+/** Acciones KDS pendientes en orden FIFO por `queuedAt`. */
+export async function listKdsPendingActions(): Promise<KdsPendingActionRecord[]> {
+  const records = await getAll<KdsPendingActionRecord>(STORE_KDS_PENDING_ACTIONS);
+  return records.sort((a, b) => a.queuedAt - b.queuedAt);
+}
+
+/** Elimina una acción KDS de la cola (tras aplicarse o descartarse). */
+export async function deleteKdsAction(id: number): Promise<void> {
+  const db = await openDb();
+  const transaction = db.transaction(STORE_KDS_PENDING_ACTIONS, 'readwrite');
+  transaction.objectStore(STORE_KDS_PENDING_ACTIONS).delete(id);
   await txDone(transaction);
 }

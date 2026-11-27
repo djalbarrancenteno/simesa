@@ -430,6 +430,8 @@ export interface OrderDto {
   syncStatus: string;
   createdAt: string;
   updatedAt: string;
+  /** (M4) Sello UTC de la transmisión a despacho; solo lectura. */
+  sentAt: string | null;
 }
 
 /** Cuerpo de POST /api/orders: apertura idempotente por clientUuid (RF-13, RN-06). */
@@ -537,4 +539,62 @@ export interface OrderSyncResponseDto {
   conflicts: OrderSyncConflictDto[];
   serverOrders: OrderDto[];
   stockAlerts: StockAlertDto[];
+}
+
+/* ------------------------------ Módulo 4: Despacho KDS ------------------------------ */
+
+/** Área de preparación (RF-18, CH-M04-01): destino de despacho de productos del menú. */
+export interface PreparationAreaDto {
+  id: number;
+  name: string;
+  description: string | null;
+  isActive: boolean;
+  /** Categorías (incluidas inactivas) cuyo `destinationArea` coincide con el nombre. */
+  categoriesCount: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** Cuerpo de POST/PUT /api/preparation-areas (solo admin). */
+export interface PreparationAreaRequest {
+  name: string;
+  description?: string | null;
+  isActive?: boolean;
+}
+
+/** Ítem visible en la cola KDS (§4.3.1). `elapsedMinutes` lo calcula el backend. */
+export interface KdsQueueItemDto {
+  itemId: number;
+  productName: string;
+  quantity: number;
+  status: ItemStatus;
+  statusLabel: string;
+  notes: string | null;
+  modifierNames: string[];
+  itemCreatedAt: string;
+  elapsedMinutes: number;
+}
+
+/**
+ * Comanda de la cola KDS (§4.3.1), FIFO por `sentAt` ASC.
+ * `tableNumber` es la clave compacta literal del KDS (≠ `tableNumberIdentifier`
+ * de M3, decisión §11.12): no compartir tipos entre ambas claves.
+ */
+export interface KdsQueueOrderDto {
+  orderId: number;
+  tableNumber: string | null;
+  sectorName: string | null;
+  dinersCount: number | null;
+  waiterName: string | null;
+  sentAt: string;
+  items: KdsQueueItemDto[];
+}
+
+/** Notificación de comida lista en sala (§4.3.2): comandas OPEN/SENT con ítems READY. */
+export interface KdsNotificationDto {
+  orderId: number;
+  tableNumber: string | null;
+  sectorName: string | null;
+  readyItemsCount: number;
+  readyItemNames: string[];
 }

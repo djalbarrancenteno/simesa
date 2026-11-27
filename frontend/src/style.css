@@ -861,3 +861,121 @@ a {
     animation: none;
   }
 }
+
+/* ==========================================================================
+   Módulo 4 — Despacho a Cocina y Barra (KDS)
+   ========================================================================== */
+
+/* Badge intermedio para ítems en preparación (patrón de .badge-ok/.badge-muted). */
+.badge-warn {
+  background: var(--warn-100);
+  color: var(--warn-600);
+}
+
+/* Grilla de tarjetas de comandas del KDS. */
+.kds-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 12px;
+}
+
+.kds-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  background: #fff;
+  border: 1px solid var(--ink-100);
+  border-left: 6px solid var(--success-600);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 12px;
+}
+
+/* Prioridad visual por tiempo de espera (solo presentación). */
+.kds-card--warn {
+  border-left-color: var(--warn-600);
+}
+
+.kds-card--danger {
+  border-left-color: var(--danger-600);
+}
+
+.kds-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  border-bottom: 1px solid var(--ink-100);
+  padding-bottom: 8px;
+}
+
+.kds-table {
+  font-weight: 700;
+  font-size: 1.05rem;
+}
+
+.kds-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+
+.kds-qty {
+  font-weight: 700;
+  color: var(--primary-700);
+}
+
+.kds-item-notes {
+  color: var(--warn-600);
+  font-size: 0.9rem;
+}
+
+.kds-elapsed {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.kds-elapsed--warn {
+  color: var(--warn-600);
+}
+
+.kds-elapsed--danger {
+  color: var(--danger-600);
+}
+
+.kds-item-actions,
+.kds-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.kds-card-actions {
+  border-top: 1px solid var(--ink-100);
+  padding-top: 8px;
+}
+
+/* Tira de notificaciones de comida lista en el salón (RF-20). */
+.ready-strip {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.ready-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  background: var(--success-100);
+  border: 1px solid var(--success-600);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+}
+
+.ready-table {
+  font-weight: 700;
+  color: var(--success-600);
+}

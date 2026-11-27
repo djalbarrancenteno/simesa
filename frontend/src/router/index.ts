@@ -17,6 +17,8 @@ import { renderFacturasCompra } from '../views/facturas-compra';
 import { renderAjustesInventario } from '../views/ajustes-inventario';
 import { renderSalon } from '../views/salon';
 import { renderComanda } from '../views/comanda';
+import { renderKds } from '../views/kds';
+import { renderAreasPreparacion } from '../views/areas-preparacion';
 import { buildShell } from '../views/shell';
 import { updateNetworkIndicators } from '../ui/dom';
 
@@ -54,10 +56,23 @@ const routes: Record<string, RouteDef> = {
   ajustes_inventario: { section: 'ajustes_inventario', roles: ['admin'], render: (content) => renderAjustesInventario(content) },
   salon: { section: 'salon', roles: ['admin', 'waiter'], render: (content) => renderSalon(content) },
   comanda: { section: 'salon', roles: ['admin', 'waiter'], render: (content, params) => renderComanda(content, params) },
+  kds: {
+    section: 'cocina',
+    roles: ['admin', 'kitchen'],
+    render: (content) => renderKds(content),
+  },
+  areas: {
+    section: 'areas',
+    roles: ['admin'],
+    render: (content) => renderAreasPreparacion(content),
+  },
+  /** Compatibilidad: el KDS vivía en #/cocina durante los Módulos 1–3. */
   cocina: {
     section: 'cocina',
     roles: ['admin', 'kitchen'],
-    render: (content) => renderInDevelopment(content, 'Despacho a Cocina (KDS)'),
+    render: () => {
+      window.location.hash = '#/kds';
+    },
   },
   caja: {
     section: 'caja',

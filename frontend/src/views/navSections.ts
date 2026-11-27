@@ -55,10 +55,10 @@ export const NAV_SECTIONS: readonly NavSection[] = [
   {
     section: 'cocina',
     label: 'Cocina (KDS)',
-    href: '#/cocina',
+    href: '#/kds',
     roles: ['admin', 'kitchen'],
-    status: 'planned',
-    description: 'Despacho y preparación de pedidos (Módulo 4).',
+    status: 'available',
+    description: 'Pantalla KDS: cola de despacho por área de preparación (Módulo 4).',
   },
   {
     section: 'caja',
