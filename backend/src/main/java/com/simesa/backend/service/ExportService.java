@@ -175,7 +175,9 @@ public class ExportService {
             invoices.add(invoice);
         }
         invoices.sort(Comparator
-                .comparing((Invoice invoice) -> invoice.getEmissionDate().toInstant())
+                .comparing((Invoice invoice) -> invoice.getEmissionDate() == null
+                        ? Instant.EPOCH
+                        : invoice.getEmissionDate().toInstant())
                 .thenComparing(Invoice::getId));
 
         Map<Integer, VoidInvoice> notesByInvoice = new HashMap<>();

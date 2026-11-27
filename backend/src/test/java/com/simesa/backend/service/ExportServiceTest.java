@@ -45,7 +45,7 @@ import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.Mockito.when;
 
 /**
- * Pruebas unitarias para ExportService (§9.2, EXP-01..EXP-14), Mockito puro sin
+ * Pruebas unitarias para ExportService (§9.2, EXP-01..EXP-17), Mockito puro sin
  * contexto Spring. Verifica el formato CSV congelado (BOM, CRLF, RFC 4180, decimales
  * con punto), el XLSX mínimo OOXML (java.util.zip), los nombres de archivo
  * {@code <dataset-es>_<UTCyyyyMMdd_HHmmss>.<ext>} y las validaciones de §4.4.

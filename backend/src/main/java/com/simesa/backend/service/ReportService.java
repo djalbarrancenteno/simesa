@@ -140,9 +140,11 @@ public class ReportService {
         for (CashShift shift : inScope) {
             CashShiftSummaryResponse summary = cashShiftSummaryCalculator.buildSummary(shift);
             // Subtotal e IVA no están en el summary de M5: se leen sellados de las facturas
-            // no anuladas del turno (RN-02/RN-03/RN-07, §3.3).
-            Set<Integer> voidedIds = voidedInvoiceIds(invoiceRepository.findByCashShiftId(shift.getId()));
-            for (Invoice invoice : invoiceRepository.findByCashShiftId(shift.getId())) {
+            // no anuladas del turno (RN-02/RN-03/RN-07, §3.3). Una sola consulta por turno,
+            // reutilizada por la detección de anuladas (guard de auditoría, 27-11-2026).
+            List<Invoice> shiftInvoices = invoiceRepository.findByCashShiftId(shift.getId());
+            Set<Integer> voidedIds = voidedInvoiceIds(shiftInvoices);
+            for (Invoice invoice : shiftInvoices) {
                 if (voidedIds.contains(invoice.getId())) {
                     continue;
                 }
@@ -241,7 +243,9 @@ public class ReportService {
             scope.add(invoice);
         }
         scope.sort(Comparator
-                .comparing((Invoice invoice) -> invoice.getEmissionDate().toInstant())
+                .comparing((Invoice invoice) -> invoice.getEmissionDate() == null
+                        ? Instant.EPOCH
+                        : invoice.getEmissionDate().toInstant())
                 .thenComparing(Invoice::getId));
 
         Map<Integer, VoidInvoice> notesByInvoice = new HashMap<>();

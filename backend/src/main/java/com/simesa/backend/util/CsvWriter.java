@@ -28,7 +28,8 @@ import java.util.List;
  */
 public final class CsvWriter {
 
-    private static final char BOM = '﻿';
+    /** Marca de orden UTF-8 escrita al inicio del archivo: bytes EF BB BF (RFC 4180/Excel). */
+    private static final char BOM = '\uFEFF';
     private static final String CRLF = "\r\n";
 
     private CsvWriter() {

@@ -21,9 +21,10 @@ public interface PurchaseInvoiceRepository extends JpaRepository<PurchaseInvoice
 
     List<PurchaseInvoice> findByInvoiceNumberContainingIgnoreCase(String invoiceNumber);
 
-    /** Listado completo ordenado por {@code emissionDate} DESC, desempate {@code id} DESC (M6, §2.2: base del filtrado en servicio para la exportación de compras). */
+    /** Facturas de compra de un rango de fechas por {@code emissionDate} (finder del M2, semántica de rango por {@code LocalDate}, diccionario §3.4). */
     List<PurchaseInvoice> findByEmissionDateBetween(LocalDate start, LocalDate end);
 
+    /** Listado completo ordenado por {@code emissionDate} DESC, desempate {@code id} DESC (M6, §2.2: base del filtrado en servicio para la exportación de compras). */
     List<PurchaseInvoice> findAllByOrderByEmissionDateDescIdDesc();
 
     List<PurchaseInvoice> findByTotalAmountGreaterThanEqual(BigDecimal minAmount);
