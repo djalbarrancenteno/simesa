@@ -90,10 +90,13 @@ public class OrderController {
     }
 
     @PatchMapping("/{id}/items/{itemId}")
-    @PreAuthorize("hasAnyAuthority('ROLE_admin','ROLE_waiter')")
+    @PreAuthorize("hasAnyAuthority('ROLE_admin','ROLE_waiter','ROLE_kitchen')")
     public ResponseEntity<OrderItemResponse> updateItem(@PathVariable Integer id,
                                                          @PathVariable Integer itemId,
                                                          @Valid @RequestBody OrderItemUpdateRequest request) {
+        // (M4) La anotación admite los tres roles; es OrderService.updateItem el que impone la
+        // matriz de §4.4.3 (kitchen solo status de despacho, waiter 409, admin sin mezcla) —
+        // restricción de servicio, verificable con Mockito (§5 regla complementaria 1).
         OrderItemResponse response = orderService.updateItem(id, itemId, request,
                 SecurityUtils.getCurrentUserId(userRepository), SecurityUtils.getCurrentUserRole());
         return ResponseEntity.ok(response);

@@ -141,4 +141,20 @@ class CategoryServiceTest {
         assertFalse(responses.isEmpty());
         assertEquals("Bebidas", responses.get(0).name());
     }
+
+    @Test
+    @DisplayName("M4 §4.4.6: destinationArea se persiste como passthrough nullable")
+    void testCreateCategoryDestinationAreaPassthrough() {
+        when(categoryRepository.findAll()).thenReturn(Collections.emptyList());
+        when(categoryRepository.saveAndFlush(any(Category.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        CategoryResponse response = categoryService.createCategory(
+                new CategoryRequest("Postres", "Postres del día", true, "Barra"));
+
+        // passthrough: se persiste y expone tal cual, sin validación contra preparation_areas (§11.3)
+        assertEquals("Barra", response.destinationArea());
+        ArgumentCaptor<Category> captor = ArgumentCaptor.forClass(Category.class);
+        verify(categoryRepository).saveAndFlush(captor.capture());
+        assertEquals("Barra", captor.getValue().getDestinationArea());
+    }
 }

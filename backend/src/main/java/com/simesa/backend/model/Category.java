@@ -40,6 +40,16 @@ public class Category extends Auditable {
     @Column(name = "is_active", nullable = false, columnDefinition = "BOOLEAN DEFAULT TRUE")
     private Boolean isActive = true;
 
+    /** Área de preparación de despacho asociada (VARCHAR 30, NULL).
+     * NULL = sin área asignada: los productos de la categoría caen al default {@code Cocina}.
+     * Sirve de valor por defecto del producto (cadena request → categoría → {@code Cocina},
+     * {@code MODULO4_BACKEND_SPEC.md §4.4.6}); no se valida contra {@code preparation_areas}
+     * (referencia por nombre, decisión {@code MODULO4_BACKEND_SPEC.md §11.3}).
+     * Trazabilidad: RF-18, CH-M04-01, {@code MODULO4_BACKEND_SPEC.md §2.3}.
+     */
+    @Column(name = "destination_area", length = 30)
+    private String destinationArea;
+
     public Category() {}
 
     public Integer getId() {
@@ -72,5 +82,13 @@ public class Category extends Auditable {
 
     public void setIsActive(Boolean isActive) {
         this.isActive = isActive;
+    }
+
+    public String getDestinationArea() {
+        return destinationArea;
+    }
+
+    public void setDestinationArea(String destinationArea) {
+        this.destinationArea = destinationArea;
     }
 }

@@ -1,11 +1,13 @@
 # Diccionario de Datos del Sistema PWA de Restaurantes (SIMESA)
 
 **Estándar de Referencia:** IEEE 830 / IEEE 1016 / ISO/IEC/IEEE 29148  
-**Versión:** 1.1  
+**Versión:** 1.2  
 **Fecha:** Noviembre 2026  
-**Documento Base:** Especificación Técnica Consolidada (`docs/specs/especificacion_general.md`), Plan de Desarrollo (`docs/specs/plan_desarrollo.md`) y Especificación de Backend del Módulo 3 (`docs/specs/MODULO3_BACKEND_SPEC.md`).
+**Documento Base:** Especificación Técnica Consolidada (`docs/specs/especificacion_general.md`), Plan de Desarrollo (`docs/specs/plan_desarrollo.md`), Especificación de Backend del Módulo 3 (`docs/specs/MODULO3_BACKEND_SPEC.md`) y Especificación de Backend del Módulo 4 (`docs/specs/MODULO4_BACKEND_SPEC.md`).
 
 > **Cambios de la versión 1.1 (Módulo 3):** los estados de `tables`, `orders` y `order_items` se persisten como **códigos en inglés en mayúsculas** (con equivalencia en español documentada en §5.6); `orders` incorpora `client_uuid`; `order_items` incorpora `client_uuid` y las columnas de anulación/merma exigidas por RF-17; se documenta el tratamiento del identificador reservado `tables`.
+
+> **Cambios de la versión 1.2 (Módulo 4):** nuevas tablas `preparation_areas` (§5.7) y `supply_reservations` (§5.8); nuevas columnas `categories.destination_area` (§3.1) y `orders.sent_at` (§5.3); las áreas de preparación se referencian **por nombre** (String) desde categorías, productos e ítems, sin FK (§5.7).
 
 ---
 
@@ -65,6 +67,7 @@ El presente **Diccionario de Datos** especifica formalmente la arquitectura rela
   - `name`: `VARCHAR(100)` | **NOT NULL, UNIQUE** | Nombre comercial de la categoría.
   - `description`: `VARCHAR(255)` | **NULL** | Descripción opcional de la categoría.
   - `is_active`: `BOOLEAN` | **NOT NULL, DEFAULT TRUE** | Estado de visibilidad en el menú (`TRUE` visible, `FALSE` oculto).
+  - `destination_area`: `VARCHAR(30)` | **NULL** | Área de preparación de despacho asociada (RF-18, Módulo 4). `NULL` = sin área asignada: los productos de la categoría caen al default `Cocina`. Sirve de valor por defecto del producto cuando la petición no trae `destinationArea` (cadena request → categoría → `Cocina`). Se almacena como cadena libre: **no** se valida contra `preparation_areas` ni existe FK (referencia por nombre, `MODULO4_BACKEND_SPEC.md §11.2/§11.3`).
 
 ### 3.2 Tabla `products`
 - **Propósito:** Almacena el catálogo de artículos ofertados a los comensales, diferenciando productos simples y compuestos (recetas).
@@ -171,7 +174,7 @@ El presente **Diccionario de Datos** especifica formalmente la arquitectura rela
   - `user_id`: `INTEGER` | **FK, NOT NULL** | Administrador responsable del ajuste (`users.id`).
   - `adjustment_type`: `VARCHAR(20)` | **NOT NULL** | Tipo de ajuste (`positive` para adición, `negative` para merma/salida).
   - `quantity`: `DECIMAL(12,4)` | **NOT NULL** | Cantidad ajustada expresada en unidades base.
-  - `reason`: `VARCHAR(100)` | **NOT NULL** | Motivo formal del ajuste (`Vencimiento`, `Rotura`, `Consumo Interno`, `Conteo Físico`).
+  - `reason`: `VARCHAR(100)` | **NOT NULL** | Motivo formal del ajuste (`Vencimiento`, `Rotura`, `Consumo Interno`, `Conteo Físico`, `Merma`). El motivo `Merma` lo genera el Módulo 4 al materializar la merma de una anulación/disminución post-preparación (RF-17/RF-29, `MODULO4_BACKEND_SPEC.md §4.4.4/§4.4.5`): fila de auditoría pura con `adjustment_type = 'negative'`, **sin** descuento adicional de stock (los insumos ya se dedujeron al pasar el ítem a `PREPARING`), solo para productos compuestos, con `user_id` = administrador autorizador.
   - `created_at`: `TIMESTAMP WITH TIME ZONE` | **NOT NULL, DEFAULT CURRENT_TIMESTAMP** | Marca de tiempo UTC del registro.
   - `updated_at`: `TIMESTAMP WITH TIME ZONE` | **NOT NULL, DEFAULT CURRENT_TIMESTAMP** | Marca de tiempo UTC de la última modificación del registro, fundamental para soportar la sincronización offline determinista por marcas de tiempo (RNF-01, RNF-09). Actualizada automáticamente ante cambios.
 - **Relaciones (FK):**
@@ -219,6 +222,7 @@ El presente **Diccionario de Datos** especifica formalmente la arquitectura rela
   - `client_name`: `VARCHAR(150)` | **NULL** | Nombre o razón social del cliente para facturación.
   - `client_tax_id`: `VARCHAR(30)` | **NULL** | Cédula o RIF del cliente para facturación.
   - `status`: `VARCHAR(20)` | **NOT NULL, DEFAULT 'OPEN'** | Estado de la comanda. Valores: `OPEN` (Abierta), `SENT` (Enviada), `PREBILL` (Precuenta), `PAID` (Cobrada), `CANCELLED` (Anulada). Ver §5.6.
+  - `sent_at`: `TIMESTAMP WITH TIME ZONE` | **NULL** | Sello UTC de la transmisión a despacho (RF-19 «registrando la hora de emisión», Módulo 4). Lo estampa el servidor al aplicar `OPEN→SENT` (online y en la sincronización offline), en la misma transacción que las reservas de insumos. Da el orden FIFO cronológico de la cola KDS; `NULL` si la comanda no ha sido transmitida. Se re-sella al reenviar tras una reversión `PREBILL→OPEN` (FIFO = última transmisión, `MODULO4_BACKEND_SPEC.md §2.4/§11.16`). Índice `idx_orders_sent_at`.
   - `created_at`: `TIMESTAMP WITH TIME ZONE` | **NOT NULL, DEFAULT CURRENT_TIMESTAMP** | Fecha y hora UTC de apertura de la comanda.
   - `updated_at`: `TIMESTAMP WITH TIME ZONE` | **NOT NULL, DEFAULT CURRENT_TIMESTAMP** | Marca de tiempo UTC de la última modificación del registro, fundamental para soportar la sincronización offline determinista por marcas de tiempo (RNF-01, RNF-09). Actualizada automáticamente ante cambios.
   - `sync_status`: `VARCHAR(20)` | **NOT NULL, DEFAULT 'PENDING'** | Estado de sincronización, heredado de `Auditable`.
@@ -245,7 +249,7 @@ El presente **Diccionario de Datos** especifica formalmente la arquitectura rela
   - `cancellation_reason`: `VARCHAR(255)` | **NULL** | Motivo obligatorio de la anulación o disminución en estados `PREPARING`, `READY` o `DELIVERED`.
   - `cancelled_at`: `TIMESTAMP WITH TIME ZONE` | **NULL** | Fecha y hora UTC de la última anulación/disminución.
   - `is_waste`: `BOOLEAN` | **NOT NULL, DEFAULT FALSE** | Indica que la anulación/disminución se registró como merma (RF-17, RF-29).
-  - `waste_quantity`: `DECIMAL(12,2)` | **NOT NULL, DEFAULT 0.00** | Cantidad acumulada anulada como merma. El Módulo 4 la materializará en `inventory_adjustments` al existir deducción de stock.
+  - `waste_quantity`: `DECIMAL(12,2)` | **NOT NULL, DEFAULT 0.00** | Cantidad acumulada anulada como merma. Desde el Módulo 4 se materializa como fila en `inventory_adjustments` con motivo `Merma` al anular/disminuir un ítem ya preparado (solo productos compuestos; RF-17/RF-29, `MODULO4_BACKEND_SPEC.md §4.4.4/§4.4.5`).
   - `created_at`: `TIMESTAMP WITH TIME ZONE` | **NOT NULL, DEFAULT CURRENT_TIMESTAMP** | Marca de tiempo UTC de emisión del ítem.
   - `updated_at`: `TIMESTAMP WITH TIME ZONE` | **NOT NULL, DEFAULT CURRENT_TIMESTAMP** | Marca de tiempo UTC de la última modificación del registro, fundamental para soportar la sincronización offline determinista por marcas de tiempo (RNF-01, RNF-09). Actualizada automáticamente ante cambios.
   - `sync_status`: `VARCHAR(20)` | **NOT NULL, DEFAULT 'PENDING'** | Estado de sincronización, heredado de `Auditable`.
@@ -292,6 +296,40 @@ Los estados se **persisten y serializan en JSON como códigos en inglés y mayú
 2. Serialización JSON: `@JsonValue` devuelve el nombre del enum ⇒ siempre `"OPEN"`, nunca `"Abierta"`.
 3. Deserialización: `@JsonCreator` estricto; un valor distinto de los códigos listados produce `400` (cuerpo o query param).
 4. Prohibido almacenar etiquetas en español en estas columnas. Cualquier cambio de etiqueta es solo de presentación y no requiere migración.
+
+**Códigos de conflicto de sincronización offline sobre estados de ítem (`OrderSyncApplier`):**
+
+| Código | Literal del mensaje | Alcance |
+| :--- | :--- | :--- |
+| `INVALID_TRANSITION` | `Transición exclusiva del área de cocina` | Los lotes de sincronización offline **nunca** crean ni avanzan ítems a `PREPARING`/`READY`: esas transiciones son exclusivas del rol cocina/admin en la ruta online `PATCH /api/orders/{id}/items/{itemId}` con la comanda en `SENT` (RF-28, `MODULO4_BACKEND_SPEC.md §6.5/§11.18`). Se mantiene la prohibición M3 de crear ítems `DELIVERED` offline (mismo código). |
+
+### 5.7 Tabla `preparation_areas`
+- **Propósito:** Catálogo de áreas de despacho activas para el KDS, administrado por el rol Administrador (RF-18, Módulo 4). Los nombres sembrados (`Cocina`, `Barra`) coinciden deliberadamente con los valores ya usados por `products.destination_area` y `order_items.destination_area`.
+- **Columnas:**
+  - `id`: `SERIAL` / `INTEGER` | **PK, NOT NULL** | Identificador único autoincremental del área de preparación.
+  - `name`: `VARCHAR(100)` | **NOT NULL, UNIQUE** | Nombre único del área. Restricción `uk_preparation_areas_name`; la unicidad cubre todas las filas, incluidas las inactivas.
+  - `description`: `VARCHAR(255)` | **NULL** | Descripción opcional del área.
+  - `is_active`: `BOOLEAN` | **NOT NULL, DEFAULT TRUE** | Habilitación operativa del área. Bajar `is_active` no oculta ítems en vuelo ni filtra la existencia del área en el KDS (`MODULO4_BACKEND_SPEC.md §11.3`).
+  - `created_at` / `updated_at` / `sync_status` | — | **NOT NULL** | Heredados de `Auditable` (RNF-01, RNF-09).
+- **Relaciones (FK):** Sin claves foráneas salientes. **No recibe FK entrantes:** `categories.destination_area` y `products.destination_area` la referencian **por nombre** (String), sin FK ni enum que las sustituya (decisión `MODULO4_BACKEND_SPEC.md §11.2`); la integridad se custodia en los endpoints de administración, que devuelven `409` al renombrar o eliminar un área con categorías o productos asociados. Tras un borrado físico, el área puede recrearse con el mismo `name` (los valores históricos de los ítems son snapshots independientes).
+
+### 5.8 Tabla `supply_reservations`
+- **Propósito:** Reserva lógica de insumos por ítem de comanda transmitido, entre la transmisión a despacho y la deducción definitiva del inventario (RF-19 «reservando temporalmente los insumos del inventario», Módulo 4).
+- **Columnas:**
+  - `id`: `SERIAL` / `INTEGER` | **PK, NOT NULL** | Identificador único autoincremental de la reserva.
+  - `supply_id`: `INTEGER` | **FK, NOT NULL** | Insumo reservado (`supplies.id`). Índice `idx_supply_reservations_supply_id`.
+  - `order_item_id`: `INTEGER` | **FK, NOT NULL** | Ítem de comanda por el que se reserva (`order_items.id`). Índice `idx_supply_reservations_order_item_id`. Restricción `uk_supply_reservations_item_supply` sobre (`order_item_id`, `supply_id`): exactamente una fila por línea de receta de cada ítem.
+  - `quantity`: `DECIMAL(12,4)` | **NOT NULL** | Cantidad reservada en unidad base, igual a `recipes.quantity × order_items.quantity` en el momento del cálculo. Solo los productos compuestos generan filas (una por línea de receta con cantidad positiva); los simples se controlan directamente sobre `products.stock_current` y no generan reservas. Un compuesto sin líneas de receta no genera filas ni validaciones (suma vacía).
+  - `created_at` / `updated_at` / `sync_status` | — | **NOT NULL** | Heredados de `Auditable` (RNF-01, RNF-09).
+- **Relaciones (FK):**
+  - `supply_id` → `supplies(id)` | `ON DELETE RESTRICT` / `ON UPDATE CASCADE`
+  - `order_item_id` → `order_items(id)` | `ON DELETE CASCADE` / `ON UPDATE CASCADE`
+- **Reglas de negocio (Módulo 4):**
+  - «Reserva activa» = fila existente; liberar una reserva es el **borrado físico** de la fila (no hay flag de estado ni soft delete), de modo que el stock reservado activo de un insumo es la suma directa de las cantidades de sus filas (`MODULO4_BACKEND_SPEC.md §2.5/§11.7`).
+  - Las reservas se crean al transmitir (`OPEN→SENT`) y al añadir ítems sobre comandas `SENT`; se liberan al pasar el ítem a `PREPARING` (junto con la deducción definitiva), al anularlo desde `PENDING` y al anular la comanda completa.
+  - En `PAID` no quedan filas de reserva de la comanda (RN-01 obliga a que todo ítem haya pasado por `PREPARING` o `CANCELLED`).
+  - Las comandas creadas o transmitidas **offline** no generan reservas (excepción RN-05 documentada en `MODULO4_BACKEND_SPEC.md §6.5`).
+  - Las filas son registro operativo del servidor y nunca se sincronizan al cliente (doctrina `MODULO4_BACKEND_SPEC.md §2.1.3`).
 
 ---
 
@@ -403,4 +441,4 @@ Los estados se **persisten y serializan en JSON como códigos en inglés y mayú
 
 3. **Alcance diferido del Módulo 3:**
    - La tabla `reservations` descrita en §2.4 **no se implementa** en la Fase 3.1. Solo se admite marcar una mesa como `RESERVED` manualmente mediante `PATCH /api/tables/{id}/status`. El ciclo formal de reservas (vigencia, titular, conversión a comanda, liberación automática) queda pendiente para una fase posterior.
-   - La deducción de stock por receta al pasar un ítem a `PREPARING` (CH-M02-09) corresponde al Módulo 4; hasta entonces `order_items.is_waste` y `waste_quantity` conservan la evidencia de merma sin generar filas en `inventory_adjustments`.
+   - **Cerrada por el Módulo 4 (Fase 4.1):** la deducción de existencias al pasar un ítem a `PREPARING` ya está implementada (RF-28 / CH-M02-09, `MODULO4_BACKEND_SPEC.md §6.2/§6.3`): productos compuestos por línea de receta (`supply.stock_current -= recipe.quantity × item.quantity`) y productos simples directamente sobre `products.stock_current`. Las reservas temporales de `supply_reservations` (RF-19) se liberan al pasar a `PREPARING` y al anular el ítem o la comanda, y la merma de una anulación/disminución post-preparación se materializa en `inventory_adjustments` con motivo `Merma` (solo compuestos; fila de auditoría sin descuento adicional de stock, RF-17/RF-29).

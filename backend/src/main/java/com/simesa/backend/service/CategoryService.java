@@ -59,6 +59,9 @@ public class CategoryService {
         category.setName(request.name());
         category.setDescription(request.description());
         category.setIsActive(request.isActive() == null ? Boolean.TRUE : request.isActive());
+        // (M4) Passthrough nullable del área de destino (RF-18, MODULO4_BACKEND_SPEC.md §4.4.6);
+        // no se valida contra preparation_areas (decisión §11.3).
+        category.setDestinationArea(request.destinationArea());
         try {
             Category saved = categoryRepository.saveAndFlush(category);
             return CategoryResponse.from(saved);
@@ -77,6 +80,9 @@ public class CategoryService {
         category.setName(request.name());
         category.setDescription(request.description());
         category.setIsActive(request.isActive() == null ? category.getIsActive() : request.isActive());
+        // (M4) Passthrough nullable del área de destino (RF-18, MODULO4_BACKEND_SPEC.md §4.4.6);
+        // no se valida contra preparation_areas (decisión §11.3).
+        category.setDestinationArea(request.destinationArea());
         try {
             Category saved = categoryRepository.save(category);
             return CategoryResponse.from(saved);

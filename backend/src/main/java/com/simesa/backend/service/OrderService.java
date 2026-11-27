@@ -12,18 +12,26 @@ import com.simesa.backend.dto.OrderRequest;
 import com.simesa.backend.exception.ApiException;
 import com.simesa.backend.model.CustomerOrder;
 import com.simesa.backend.model.DiningTable;
+import com.simesa.backend.model.InventoryAdjustment;
 import com.simesa.backend.model.ItemModifier;
 import com.simesa.backend.model.OrderItem;
 import com.simesa.backend.model.Product;
+import com.simesa.backend.model.Recipe;
+import com.simesa.backend.model.Supply;
+import com.simesa.backend.model.SupplyReservation;
 import com.simesa.backend.model.User;
 import com.simesa.backend.model.enums.ItemStatus;
 import com.simesa.backend.model.enums.OrderStatus;
 import com.simesa.backend.model.enums.TableStatus;
 import com.simesa.backend.repository.CustomerOrderRepository;
 import com.simesa.backend.repository.DiningTableRepository;
+import com.simesa.backend.repository.InventoryAdjustmentRepository;
 import com.simesa.backend.repository.ItemModifierRepository;
 import com.simesa.backend.repository.OrderItemRepository;
 import com.simesa.backend.repository.ProductRepository;
+import com.simesa.backend.repository.RecipeRepository;
+import com.simesa.backend.repository.SupplyRepository;
+import com.simesa.backend.repository.SupplyReservationRepository;
 import com.simesa.backend.repository.UserRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -32,6 +40,7 @@ import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -44,6 +53,13 @@ import java.util.UUID;
  * traslado y fusión (RF-12, RF-13, RF-15, RF-16, RF-17, RN-01, RN-04, RN-05, RN-06).
  * <p>
  * Trazabilidad: {@code MODULO3_BACKEND_SPEC.md §§4.4, §4.5, §4.6, §7}.
+ * <p>
+ * (M4) Despacho a cocina y barra (RF-18, RF-19, RF-20, RF-28, RF-29,
+ * {@code MODULO4_BACKEND_SPEC.md §§4.4, §6, §7}): la transmisión {@code OPEN→SENT} valida
+ * stock con reservas y sella {@code sentAt}; el rol {@code kitchen} ejecuta las transiciones
+ * {@code PENDING→PREPARING} (deducción de existencias + liberación de reservas) y
+ * {@code PREPARING→READY}; la merma se materializa en {@code inventory_adjustments}
+ * como auditoría pura (sin doble descuento, §11.8).
  */
 @Service
 public class OrderService {
@@ -69,6 +85,10 @@ public class OrderService {
     private final ProductService productService;
     private final UserRepository userRepository;
     private final ProductRepository productRepository;
+    private final SupplyRepository supplyRepository;
+    private final RecipeRepository recipeRepository;
+    private final SupplyReservationRepository supplyReservationRepository;
+    private final InventoryAdjustmentRepository inventoryAdjustmentRepository;
 
     public OrderService(CustomerOrderRepository customerOrderRepository,
                         DiningTableRepository diningTableRepository,
@@ -76,7 +96,11 @@ public class OrderService {
                         ItemModifierRepository itemModifierRepository,
                         ProductService productService,
                         UserRepository userRepository,
-                        ProductRepository productRepository) {
+                        ProductRepository productRepository,
+                        SupplyRepository supplyRepository,
+                        RecipeRepository recipeRepository,
+                        SupplyReservationRepository supplyReservationRepository,
+                        InventoryAdjustmentRepository inventoryAdjustmentRepository) {
         this.customerOrderRepository = customerOrderRepository;
         this.diningTableRepository = diningTableRepository;
         this.orderItemRepository = orderItemRepository;
@@ -84,6 +108,10 @@ public class OrderService {
         this.productService = productService;
         this.userRepository = userRepository;
         this.productRepository = productRepository;
+        this.supplyRepository = supplyRepository;
+        this.recipeRepository = recipeRepository;
+        this.supplyReservationRepository = supplyReservationRepository;
+        this.inventoryAdjustmentRepository = inventoryAdjustmentRepository;
     }
 
     /** Resultado de la apertura de comanda: respuesta + flag de idempotencia (replay vs creación). */
@@ -193,10 +221,19 @@ public class OrderService {
 
     /**
      * Aplica la transición de estado de comanda según la matriz §7.2, RN-01 y custodia RN-04.
+     * <p>
+     * (M4) Efectos colaterales ({@code MODULO4_BACKEND_SPEC.md §4.4.1 / §7.2}): la transmisión
+     * {@code OPEN→SENT} valida el stock de los ítems {@code PENDING} (409 antes de escribir
+     * nada), crea las reservas de los compuestos y sella {@code sentAt} en la misma transacción;
+     * la anulación libera todas las reservas del pedido (sin filas de merma automáticas, §11.20).
      */
     @Transactional
     public OrderResponse applyStatusTransition(Integer id, OrderStatusUpdateRequest request, Integer userId, String role) {
-        CustomerOrder order = customerOrderRepository.findById(id)
+        // (Fix seguridad H2) Bloqueo pesimista de la comanda en la transmisión OPEN→SENT:
+        // cierra la ventana de carrera entre transmisiones/validaciones concurrentes del mismo
+        // pedido (check-then-act sobre stock y reservas), con el patrón ya existente del
+        // proyecto (hallazgo seguridad H2, revisión de la Fase 4.1; spec §4.4.1 / §6).
+        CustomerOrder order = customerOrderRepository.findByIdForUpdate(id)
                 .orElseThrow(() -> ApiException.notFound("Comanda no encontrada"));
         OrderStatus from = order.getStatus();
         OrderStatus to = request.status();
@@ -254,6 +291,20 @@ public class OrderService {
             }
         }
 
+        // (M4) Transmisión OPEN→SENT (RF-19, §4.4.1): primero se valida TODO el stock de los
+        // ítems PENDING (409 sin escritura parcial: el estado sigue OPEN, sentAt sigue null y
+        // no se crea ninguna fila de reserva), luego se insertan las reservas de los compuestos.
+        if (to == OrderStatus.SENT) {
+            validateStockForTransmission(items);
+            for (OrderItem pendingItem : pendingItemsSorted(items)) {
+                createReservationsForItem(pendingItem);
+            }
+        }
+        // (M4) Anulación de comanda: libera todas las reservas del pedido (§4.4.1 / §7.2).
+        if (to == OrderStatus.CANCELLED) {
+            supplyReservationRepository.deleteByOrderId(order.getId());
+        }
+
         order.setStatus(to);
         DiningTable table = order.getTable();
         if (to == OrderStatus.PREBILL) {
@@ -273,6 +324,12 @@ public class OrderService {
                 table.setStatus(TableStatus.OCCUPIED);
             }
         }
+        // (M4) Sello UTC de la transmisión (RF-19 «registrando la hora de emisión», §2.4):
+        // en la misma transacción que las reservas; se re-sella en cada reenvío tras una
+        // reversión PREBILL→OPEN (FIFO = última transmisión, §11.16).
+        if (to == OrderStatus.SENT) {
+            order.setSentAt(OffsetDateTime.now(ZoneOffset.UTC));
+        }
         order.setSyncStatus("SYNCED");
         CustomerOrder saved = customerOrderRepository.save(order);
         return toResponse(saved);
@@ -281,6 +338,10 @@ public class OrderService {
     /**
      * Añade ítem a comanda (RF-16, RN-04, RN-05): valida custodia, estado editable, producto,
      * stock online y aplica snapshot de precio/área; idempotencia por (orderId, clientUuid).
+     * <p>
+     * (M4) Adición tardía sobre comanda {@code SENT} (§4.4.2 / §6.2): la disponibilidad ya
+     * descuenta las reservas activas ({@code ProductService.isProductAvailable}, §6.3) y tras
+     * crear el ítem se generan sus reservas con el mismo mecanismo de la transmisión.
      */
     @Transactional
     public OrderItemResponse addItem(Integer orderId, OrderItemRequest request, Integer userId, String role) {
@@ -331,17 +392,38 @@ public class OrderService {
                 itemModifierRepository.save(modifier);
             }
         }
+        // (M4) Sobre comanda SENT se crean las reservas del ítem nuevo (§4.4.2 / §6.2);
+        // sobre comanda OPEN no hay transmisión y no se reserva (comportamiento M3).
+        if (order.getStatus() == OrderStatus.SENT) {
+            createReservationsForItem(saved);
+        }
         return OrderItemResponse.from(saved, itemModifierRepository.findByOrderItemId(saved.getId()));
     }
 
     /**
      * Actualiza o anula un ítem de comanda (RF-17, §7.3): cantidad (disminución con motivo y
      * autorización de admin, aumento libre), notas, modificadores, entrega y anulación.
+     * <p>
+     * (M4) Rama de despacho ({@code MODULO4_BACKEND_SPEC.md §4.4.3 / §7.4}): el rol
+     * {@code kitchen} — exento de custodia RN-04 — solo puede enviar
+     * {@code {"status":"PREPARING"|"READY"}} sobre comanda {@code SENT}; {@code admin} puede
+     * ejecutarlas en modo «solo status»; {@code waiter} (y cualquier rol no-cocina que
+     * alcance el servicio) recibe 409 «Transición reservada al área de cocina» (§11.14/§11.18).
+     * <p>
+     * (Fix seguridad H3) En la disminución restringida, un {@code authorizedByUserId} ausente
+     * responde 400 con el literal del contrato en lugar del 500 de Spring Data.
      */
     @Transactional
     public OrderItemResponse updateItem(Integer orderId, Integer itemId, OrderItemUpdateRequest request, Integer userId, String role) {
         CustomerOrder order = customerOrderRepository.findById(orderId)
                 .orElseThrow(() -> ApiException.notFound("Comanda no encontrada"));
+
+        // (M4) Rama del rol kitchen: no pasa por assertCustody (RN-04) ni por el guard editable
+        // genérico; impone su propia matriz (§7.4) y exige comanda SENT (§11.15).
+        if ("kitchen".equals(role)) {
+            return updateItemAsKitchen(order, orderId, itemId, request);
+        }
+
         assertCustody(order, userId, role);
         if (order.getStatus() != OrderStatus.OPEN && order.getStatus() != OrderStatus.SENT) {
             throw ApiException.conflict("La comanda no admite modificaciones en estado " + order.getStatus().getCode());
@@ -362,10 +444,34 @@ public class OrderService {
             throw ApiException.badRequest("Debe indicar al menos un campo a modificar");
         }
 
+        // (M4) Transiciones de despacho PREPARING/READY (§4.4.3): exclusivas de cocina.
+        if (request.status() == ItemStatus.PREPARING || request.status() == ItemStatus.READY) {
+            if (!"admin".equals(role)) {
+                // Literal M4 actualizado (antes «Transición reservada al Módulo 4», §11.18).
+                throw ApiException.conflict("Transición reservada al área de cocina");
+            }
+            if (hasFieldsOtherThanStatus(request)) {
+                throw ApiException.badRequest("La transición de despacho solo admite el campo status");
+            }
+            if (order.getStatus() != OrderStatus.SENT) {
+                throw ApiException.conflict("La transición de despacho requiere una comanda en estado SENT");
+            }
+            // (Fix seguridad H1-b) La rama admin-despacho llega aquí con la lectura general sin
+            // bloqueo (línea del findById compartida con las rutas de waiter): se relee el ítem
+            // con bloqueo pesimista para cerrar la misma ventana TOCTOU del hallazgo H1 antes
+            // de la deducción (spec §7.4: admin también ejecuta despacho; mismo patrón que
+            // updateItemAsKitchen). El guard de estado y la mutación de applyDispatchTransition
+            // operan sobre ESTA instancia bloqueada.
+            OrderItem lockedItem = orderItemRepository.findByIdForUpdate(itemId)
+                    .orElseThrow(() -> ApiException.notFound("Ítem no encontrado"));
+            return applyDispatchTransition(lockedItem, request.status());
+        }
         if (request.status() != null
                 && request.status() != ItemStatus.DELIVERED
                 && request.status() != ItemStatus.CANCELLED) {
-            throw ApiException.conflict("Transición reservada al Módulo 4");
+            // Único estado restante: PENDING, destino de ninguna transición del endpoint (§7.3).
+            throw ApiException.conflict("Transición de estado no permitida: " + item.getStatus().getCode()
+                    + " → " + request.status().getCode());
         }
         if (request.status() == ItemStatus.CANCELLED) {
             return cancelItem(orderId, itemId, request.reason(), request.authorizedByUserId(), userId, role);
@@ -386,6 +492,13 @@ public class OrderService {
                     if (request.reason() == null || request.reason().isBlank()) {
                         throw ApiException.badRequest("El motivo es obligatorio para anular o disminuir un ítem en preparación o listo");
                     }
+                    // (Fix seguridad H3) Guard de nulidad: sin él, findById(null) lanza
+                    // InvalidDataAccessApiUsageException y el API responde 500; el contrato
+                    // exige 400 con el literal existente. Solo en la disminución restringida:
+                    // la ruta libre de ítems PENDING no usa authorizedByUserId.
+                    if (request.authorizedByUserId() == null) {
+                        throw ApiException.badRequest("La autorización debe corresponder a un administrador activo");
+                    }
                     User authorizedBy = userRepository.findById(request.authorizedByUserId())
                             .orElseThrow(() -> ApiException.badRequest("La autorización debe corresponder a un administrador activo"));
                     if (!"admin".equals(authorizedBy.getRole().getName()) || !Boolean.TRUE.equals(authorizedBy.getIsActive())) {
@@ -401,9 +514,21 @@ public class OrderService {
                     item.setCancelledAt(OffsetDateTime.now(ZoneOffset.UTC));
                     item.setAuthorizedByUser(authorizedBy);
                     item.setCancellationReason(request.reason());
+                    // (M4) Merma materializada por delta (RF-17/RF-29, §4.4.5 / §11.8): filas de
+                    // auditoría pura por línea de receta, SIN descuento adicional de stock.
+                    recordWasteAdjustments(item, authorizedBy, difference);
                 } else {
                     item.setQuantity(request.quantity());
+                    // (M4) Disminución de ítem PENDING con filas: recalculo sin validación
+                    // (la demanda nunca sube, §4.4.5 / §6.2).
+                    recalculateReservationsForQuantity(item, request.quantity(), false);
                 }
+            } else if (request.quantity() > item.getQuantity()) {
+                // (M4) Aumento: si el ítem tiene filas, se valida la disponibilidad excluyendo
+                // las filas propias (idempotencia, §6.3/§11.19) ⇒ 409 sin escritura; luego se
+                // recalculan las filas al nuevo valor. Ítems sin filas: aumento libre de M3.
+                item.setQuantity(request.quantity());
+                recalculateReservationsForQuantity(item, request.quantity(), true);
             } else {
                 item.setQuantity(request.quantity());
             }
@@ -411,6 +536,11 @@ public class OrderService {
         if (request.notes() != null) {
             item.setNotes(request.notes());
         }
+        // (Fix auditoría C-1 / M3 §4.4.7) Reemplazo de modificadores SOLO cuando el campo viene
+        // presente en el request; con el centinela restaurado (null = no tocar), un update
+        // parcial de notas/cantidad sin modifiers ya NO borra los modificadores existentes.
+        // La lista vacía explícita [] sí es presencia y reemplaza por vacío. La ruta kitchen
+        // nunca llega aquí: el guard de campos ajenos la excluye antes (§7.4 fila 3).
         if (request.modifiers() != null) {
             itemModifierRepository.deleteByOrderItemId(item.getId());
             for (ModifierRequest modifierRequest : request.modifiers()) {
@@ -430,6 +560,15 @@ public class OrderService {
     /**
      * Anula totalmente un ítem (DELETE /api/orders/{id}/items/{itemId}, RF-17): obliga motivo y
      * autorización de administrador cuando el ítem estaba en PREPARING/READY/DELIVERED; registra merma.
+     * <p>
+     * (M4) Efectos ({@code MODULO4_BACKEND_SPEC.md §4.4.4 / §6.2}): ítem {@code PENDING} ⇒
+     * libera sus filas de reserva (RF-17 «se liberará el stock reservado»); estado previo
+     * ≠ {@code PENDING} ⇒ materializa la merma en {@code inventory_adjustments}
+     * (auditoría pura, sin doble descuento, §11.8).
+     * <p>
+     * (Fix seguridad H3) En la ruta de merma, un {@code authorizedByUserId} ausente responde
+     * 400 con el literal del contrato («La autorización debe corresponder a un administrador
+     * activo») en lugar del 500 de Spring Data por {@code findById(null)}.
      */
     @Transactional
     public OrderItemResponse cancelItem(Integer orderId, Integer itemId, String reason,
@@ -456,11 +595,23 @@ public class OrderService {
             if (reason == null || reason.isBlank()) {
                 throw ApiException.badRequest("El motivo es obligatorio para anular o disminuir un ítem en preparación o listo");
             }
+            // (Fix seguridad H3) Guard de nulidad: sin él, findById(null) lanza
+            // InvalidDataAccessApiUsageException y el API responde 500; el contrato exige 400
+            // con el literal existente. Solo en la ruta de merma: en la ruta libre de ítems
+            // PENDING el parámetro no se usa.
+            if (authorizedByUserId == null) {
+                throw ApiException.badRequest("La autorización debe corresponder a un administrador activo");
+            }
             authorizedBy = userRepository.findById(authorizedByUserId)
                     .orElseThrow(() -> ApiException.badRequest("La autorización debe corresponder a un administrador activo"));
             if (!"admin".equals(authorizedBy.getRole().getName()) || !Boolean.TRUE.equals(authorizedBy.getIsActive())) {
                 throw ApiException.badRequest("La autorización debe corresponder a un administrador activo");
             }
+        } else {
+            // (M4) Ítem aún Pendiente de una comanda transmitida: se libera el stock reservado
+            // (RF-17, §4.4.4 regla 1 / §6.2). El borrado es físico (§11.7) e inofensivo si el
+            // ítem no tenía filas (comanda OPEN).
+            supplyReservationRepository.deleteByOrderItemId(item.getId());
         }
         item.setStatus(ItemStatus.CANCELLED);
         item.setCancelledByUser(cancelledBy);
@@ -469,6 +620,12 @@ public class OrderService {
         item.setCancellationReason(merma ? reason : null);
         item.setIsWaste(merma);
         item.setWasteQuantity(merma ? BigDecimal.valueOf(item.getQuantity()) : BigDecimal.ZERO);
+        // (M4) Merma materializada (RF-17/RF-29, §4.4.4 regla 2 / §11.8): una fila de
+        // auditoría pura por línea de receta del compuesto; los insumos ya fueron deducidos
+        // al pasar el ítem a PREPARING, por lo que NO se descuenta stock adicional.
+        if (merma) {
+            recordWasteAdjustments(item, authorizedBy, BigDecimal.valueOf(item.getQuantity()));
+        }
         OrderItem saved = orderItemRepository.save(item);
         return OrderItemResponse.from(saved, itemModifierRepository.findByOrderItemId(saved.getId()));
     }
@@ -589,9 +746,251 @@ public class OrderService {
         throw ApiException.forbidden("No tiene permiso para modificar esta comanda");
     }
 
-    private CustomerOrder findOrder(Integer id) {
-        return customerOrderRepository.findById(id)
-                .orElseThrow(() -> ApiException.notFound("Comanda no encontrada"));
+    // -------------------------------------------------------------------------
+    // (M4) Despacho a cocina y barra: matriz kitchen, deducción RF-28 y merma RF-17/RF-29.
+    // Trazabilidad: MODULO4_BACKEND_SPEC.md §§4.4, §6, §7.
+    // -------------------------------------------------------------------------
+
+    /**
+     * (M4) Matriz del rol {@code kitchen} (§4.4.3 / §7.4): solo el cuerpo
+     * {@code {"status":"PREPARING"|"READY"}} sobre un ítem de la comanda y con la comanda en
+     * {@code SENT} (§11.15). Cualquier otro campo junto al estado, {@code DELIVERED},
+     * {@code CANCELLED} o campos ajenos sin estado de despacho ⇒ 403. Exento de custodia
+     * (RN-04): la cocina no es custodia, opera ítems transmitidos.
+     * <p>
+     * (Fix seguridad H1) El ítem se lee con bloqueo pesimista ({@code findByIdForUpdate}):
+     * dos pantallas KDS concurrentes sobre el mismo ítem no pueden leer ambas {@code PENDING}
+     * y deducir stock por duplicado (carrera TOCTOU del check-then-act). Scope mínimo del
+     * hallazgo: solo la ruta de cocina, donde ocurre la deducción; las rutas de waiter
+     * (updateItem/cancelItem normales) no deducen stock y mantienen la lectura sin bloqueo.
+     */
+    private OrderItemResponse updateItemAsKitchen(CustomerOrder order, Integer orderId, Integer itemId,
+                                                  OrderItemUpdateRequest request) {
+        // (Fix seguridad H1) Lectura con bloqueo pesimista: serializa las transiciones de
+        // despacho concurrentes sobre el mismo ítem (patrón del proyecto, hallazgo H1).
+        OrderItem item = orderItemRepository.findByIdForUpdate(itemId)
+                .orElseThrow(() -> ApiException.notFound("Ítem no encontrado"));
+        if (item.getOrder() == null || !item.getOrder().getId().equals(orderId)) {
+            throw ApiException.notFound("Ítem no encontrado");
+        }
+        boolean hasAnyField = request.quantity() != null
+                || request.notes() != null
+                || request.modifiers() != null
+                || request.status() != null
+                || request.reason() != null
+                || request.authorizedByUserId() != null;
+        if (!hasAnyField) {
+            throw ApiException.badRequest("Debe indicar al menos un campo a modificar");
+        }
+        if (request.status() != ItemStatus.PREPARING && request.status() != ItemStatus.READY) {
+            // DELIVERED/CANCELLED o request sin estado de despacho: fuera del alcance de cocina (§7.4 filas 4 y 5).
+            throw ApiException.forbidden("El rol de cocina solo puede actualizar el estado de preparación");
+        }
+        if (hasFieldsOtherThanStatus(request)) {
+            // El estado de despacho no admite ningún otro campo (§7.4 fila 3).
+            throw ApiException.forbidden("El rol de cocina solo puede actualizar el estado de preparación");
+        }
+        if (order.getStatus() != OrderStatus.SENT) {
+            // Un ítem de una comanda no transmitida no aparece en el KDS ni tiene reservas (§11.15).
+            throw ApiException.conflict("La transición de despacho requiere una comanda en estado SENT");
+        }
+        return applyDispatchTransition(item, request.status());
+    }
+
+    /**
+     * (M4) ¿El request trae campos ajenos al estado de despacho? (§4.4.3 matriz / §7.4 fila 3).
+     * <p>
+     * (Fix auditoría C-1) {@code modifiers} conserva su centinela de presencia (el DTO ya no
+     * normaliza {@code null}): cuenta como campo ajeno tanto si trae contenido como si es una
+     * lista vacía explícita — kitchen con {@code {"status":...,"modifiers":[]}} recibe el 403
+     * de la fila 3 de §7.4 (antes {@code []} se trataba como «no campo»).
+     */
+    private boolean hasFieldsOtherThanStatus(OrderItemUpdateRequest request) {
+        return request.quantity() != null
+                || request.notes() != null
+                || request.reason() != null
+                || request.authorizedByUserId() != null
+                || request.modifiers() != null;
+    }
+
+    /**
+     * (M4) Transición de despacho (§7.3): {@code PENDING→PREPARING} deduce existencias (RF-28)
+     * y libera las reservas del ítem; {@code PREPARING→READY} solo cambia el estado (la
+     * deducción ocurre una sola vez, al iniciar la preparación). Ambas en la misma transacción
+     * que el cambio de estado (§7.5 atomicidad). El guard de origen ({@code PENDING} para
+     * PREPARING, {@code PREPARING} para READY) hace la deducción idempotente por construcción
+     * (§7.4).
+     */
+    private OrderItemResponse applyDispatchTransition(OrderItem item, ItemStatus target) {
+        if (target == ItemStatus.PREPARING) {
+            if (item.getStatus() != ItemStatus.PENDING) {
+                throw ApiException.conflict("Transición de estado no permitida: "
+                        + item.getStatus().getCode() + " → " + target.getCode());
+            }
+            deductStockForItem(item);
+            supplyReservationRepository.deleteByOrderItemId(item.getId());
+            item.setStatus(ItemStatus.PREPARING);
+        } else {
+            if (item.getStatus() != ItemStatus.PREPARING) {
+                throw ApiException.conflict("Transición de estado no permitida: "
+                        + item.getStatus().getCode() + " → " + target.getCode());
+            }
+            item.setStatus(ItemStatus.READY);
+        }
+        OrderItem saved = orderItemRepository.save(item);
+        return OrderItemResponse.from(saved, itemModifierRepository.findByOrderItemId(saved.getId()));
+    }
+
+    /**
+     * (M4) Ítems {@code PENDING} de la comanda ordenados por {@code id} ASC: la evaluación de
+     * la transmisión es determinista (primer fallo ⇒ mensaje determinista, §4.4.1 regla 2).
+     * Los ítems {@code READY}/{@code DELIVERED} supervivientes de un reenvío tras reversión no
+     * se validan ni se reservan (§11.6).
+     */
+    private List<OrderItem> pendingItemsSorted(List<OrderItem> items) {
+        return items.stream()
+                .filter(item -> item.getStatus() == ItemStatus.PENDING)
+                .sorted(Comparator.comparing(OrderItem::getId, Comparator.nullsLast(Comparator.naturalOrder())))
+                .toList();
+    }
+
+    /**
+     * (M4) Validación de stock de la transmisión {@code OPEN→SENT} (§4.4.1 regla 2 / §6.3):
+     * se evalúan TODOS los ítems {@code PENDING} antes de escribir nada; el primer fallo
+     * responde 409 «Stock insuficiente para el producto {@code <nombre>}» sin escritura
+     * parcial (estado sigue OPEN, {@code sentAt} sigue null, cero filas de reserva).
+     * <ul>
+     *   <li>Compuesto: disponible vía la sobrecarga de {@code ProductService.isProductAvailable}
+     *       con exclusión de las filas propias del ítem (idempotencia de la fórmula, §6.3/§11.19).</li>
+     *   <li>Simple: exige {@code product.stockCurrent ≥ item.quantity}, más estricta que la
+     *       disponibilidad dinámica {@code > 0} (§11.19: al transmitir se compromete la
+     *       cantidad completa del ítem).</li>
+     * </ul>
+     */
+    private void validateStockForTransmission(List<OrderItem> items) {
+        for (OrderItem pendingItem : pendingItemsSorted(items)) {
+            Product product = pendingItem.getProduct();
+            if (product == null) {
+                continue;
+            }
+            if (Boolean.TRUE.equals(product.getIsComposite())) {
+                if (!productService.isProductAvailable(product.getId(), pendingItem.getQuantity(), pendingItem.getId())) {
+                    throw ApiException.conflict("Stock insuficiente para el producto " + product.getName());
+                }
+            } else {
+                BigDecimal stock = product.getStockCurrent() == null ? BigDecimal.ZERO : product.getStockCurrent();
+                if (stock.compareTo(BigDecimal.valueOf(pendingItem.getQuantity())) < 0) {
+                    throw ApiException.conflict("Stock insuficiente para el producto " + product.getName());
+                }
+            }
+        }
+    }
+
+    /**
+     * (M4) Crea (recrea por completo) las reservas de un ítem compuesto (§4.4.1 regla 3 / §2.5):
+     * una fila por línea de receta con {@code quantity > 0} y
+     * {@code quantity = recipe.quantity × item.quantity}. Las filas previas del ítem se
+     * liberan antes de insertar (las reservas se recrean completas por ítem, nunca se insertan
+     * filas junto a las existentes sin liberar antes las previas, §9.3 I-03). Los productos
+     * simples no generan reservas (se controlan sobre {@code products.stock_current}, §6.3).
+     * Escritura del servidor: {@code syncStatus = SYNCED} (§2.1.3).
+     */
+    private void createReservationsForItem(OrderItem item) {
+        Product product = item.getProduct();
+        if (product == null || !Boolean.TRUE.equals(product.getIsComposite())) {
+            return;
+        }
+        supplyReservationRepository.deleteByOrderItemId(item.getId());
+        for (Recipe recipe : recipeRepository.findByProductId(product.getId())) {
+            if (recipe.getQuantity() == null || recipe.getQuantity().signum() <= 0) {
+                continue;
+            }
+            SupplyReservation reservation = new SupplyReservation();
+            reservation.setSupply(recipe.getSupply());
+            reservation.setOrderItem(item);
+            reservation.setQuantity(recipe.getQuantity().multiply(BigDecimal.valueOf(item.getQuantity())));
+            reservation.setSyncStatus("SYNCED");
+            supplyReservationRepository.save(reservation);
+        }
+    }
+
+    /**
+     * (M4) Recalcula las reservas de un ítem cuyo {@code quantity} cambió (§6.2 / §4.4.5):
+     * libera las filas previas y las recrea a {@code recipe.quantity × nuevo quantity}.
+     * Si la cantidad subió, re-valida la disponibilidad excluyendo las filas propias del ítem
+     * (idempotencia: sus filas van a reemplazarse, no sumarse, §6.3/§11.19) ⇒ 409 «Stock
+     * insuficiente para el producto {@code <nombre>}»; si bajó, recalcula sin validación (la
+     * demanda nunca sube). Ítems sin filas (comanda OPEN u offline): comportamiento M3 intacto.
+     */
+    private void recalculateReservationsForQuantity(OrderItem item, Integer newQuantity, boolean quantityIncreased) {
+        if (supplyReservationRepository.findByOrderItemId(item.getId()).isEmpty()) {
+            return;
+        }
+        if (quantityIncreased) {
+            Product product = item.getProduct();
+            if (product != null && Boolean.TRUE.equals(product.getIsComposite())
+                    && !productService.isProductAvailable(product.getId(), newQuantity, item.getId())) {
+                throw ApiException.conflict("Stock insuficiente para el producto " + product.getName());
+            }
+        }
+        createReservationsForItem(item);
+    }
+
+    /**
+     * (M4) Deducción definitiva de existencias al pasar el ítem a {@code PREPARING}
+     * (RF-28 / CH-M02-09, §6.2): compuesto ⇒ por línea de receta
+     * {@code supply.stockCurrent -= recipe.quantity × item.quantity}; simple ⇒
+     * {@code product.stockCurrent -= item.quantity}. Deducción incondicional: el guard de
+     * transición desde {@code PENDING} la hace idempotente y RN-05 admite saldos negativos
+     * transitorios si el stock cayó entre la transmisión y la preparación (§7.4).
+     */
+    private void deductStockForItem(OrderItem item) {
+        Product product = item.getProduct();
+        if (product == null) {
+            return;
+        }
+        if (Boolean.TRUE.equals(product.getIsComposite())) {
+            for (Recipe recipe : recipeRepository.findByProductId(product.getId())) {
+                Supply supply = recipe.getSupply();
+                BigDecimal stock = supply.getStockCurrent() == null ? BigDecimal.ZERO : supply.getStockCurrent();
+                supply.setStockCurrent(stock.subtract(recipe.getQuantity()
+                        .multiply(BigDecimal.valueOf(item.getQuantity()))));
+                supplyRepository.save(supply);
+            }
+        } else {
+            BigDecimal stock = product.getStockCurrent() == null ? BigDecimal.ZERO : product.getStockCurrent();
+            product.setStockCurrent(stock.subtract(BigDecimal.valueOf(item.getQuantity())));
+            productRepository.save(product);
+        }
+    }
+
+    /**
+     * (M4) Materializa la merma en {@code inventory_adjustments} (RF-17 / RF-29, §4.4.4 / §11.8):
+     * una fila de auditoría pura por línea de receta del producto compuesto —
+     * {@code adjustmentType = "negative"}, motivo {@code "Merma"}, {@code user = authorizedByUser}
+     * y {@code quantity = recipe.quantity × cantidadMerma} — SIN descontar stock adicional
+     * (los insumos ya fueron deducidos al pasar el ítem a PREPARING; prohibido el doble
+     * descuento). Escritura directa con {@link InventoryAdjustmentRepository#save}: nunca vía
+     * {@code InventoryAdjustmentService.createInventoryAdjustment}, que además descontaría
+     * stock (§11.8 regla b). Solo compuestos: el desperdicio de simples queda evidenciado en
+     * {@code isWaste}/{@code wasteQuantity}.
+     */
+    private void recordWasteAdjustments(OrderItem item, User authorizedByUser, BigDecimal wasteQuantity) {
+        Product product = item.getProduct();
+        if (product == null || !Boolean.TRUE.equals(product.getIsComposite())
+                || authorizedByUser == null || wasteQuantity == null) {
+            return;
+        }
+        for (Recipe recipe : recipeRepository.findByProductId(product.getId())) {
+            InventoryAdjustment adjustment = new InventoryAdjustment();
+            adjustment.setSupply(recipe.getSupply());
+            adjustment.setUser(authorizedByUser);
+            adjustment.setAdjustmentType("negative");
+            adjustment.setQuantity(recipe.getQuantity().multiply(wasteQuantity));
+            adjustment.setReason("Merma");
+            adjustment.setSyncStatus("SYNCED");
+            inventoryAdjustmentRepository.save(adjustment);
+        }
     }
 
     private OrderResponse toResponse(CustomerOrder order) {

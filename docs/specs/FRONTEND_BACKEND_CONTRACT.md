@@ -107,3 +107,40 @@ Antes de dar por terminado cualquier módulo o hacer commit:
 * No enviar `statusLabel`, `subtotal`, `itemsCount`, `lineTotal` ni `syncStatus` en requests de escritura (son derivados).
 * No usar `snake_case` en IndexedDB ni en `types.ts`.
 * No implementar lógica de cobro ni de precuenta fiscal en el cliente: `PREBILL`/`PAID` son transiciones del backend (M5).
+
+---
+
+## 7. Contrato del Módulo 4 — Despacho KDS (v1.0)
+
+**Fuente de verdad:** `docs/specs/MODULO4_BACKEND_SPEC.md`. Esta sección es un resumen operativo para el frontend; ante cualquier duda, prevalece la especificación del módulo.
+
+### 7.1 Endpoints
+
+| Método | Ruta | Roles permitidos | Notas para el frontend |
+| :--- | :--- | :--- | :--- |
+| GET | `/api/preparation-areas` | admin, waiter, kitchen, cashier | Ordenado por `name`; incluye `categoriesCount`; devuelve activas e inactivas (filtrar por `isActive`) |
+| POST/PUT/DELETE | `/api/preparation-areas` | admin | `DELETE` es físico y devuelve **204 sin cuerpo**; 409 si hay categorías/productos asociados; no existe `GET /{id}` |
+| GET | `/api/kds/queue?area=` | todos | `area` opcional (nombre exacto, 404 si no existe); comandas `SENT` en FIFO por `sentAt` ASC, ítems `PENDING/PREPARING/READY` por `itemCreatedAt` ASC |
+| GET | `/api/kds/notifications` | todos | Comandas `OPEN`/`SENT` con ítems `READY` sin entregar; base de la notificación visual en sala (polling) |
+| PATCH | `/api/orders/{id}/status` | admin, waiter | `OPEN→SENT` ahora valida stock (409), reserva insumos en el servidor y sella `sentAt` (solo lectura en `OrderResponse`) |
+| POST | `/api/orders/{id}/items` | admin, waiter | Sobre comanda `SENT` (adición tardía) el backend crea las reservas del ítem nuevo |
+| PATCH | `/api/orders/{id}/items/{itemId}` | admin, waiter, kitchen | **kitchen:** cuerpo mínimo `{"status":"PREPARING"}` (ítem `PENDING`) o `{"status":"READY"}` (ítem `PREPARING`); cualquier otro campo ⇒ 403; `DELIVERED`/`CANCELLED` como kitchen ⇒ 403; waiter con esos estados ⇒ 409 |
+
+### 7.2 Reglas de cliente obligatorias
+
+1. **El KDS consulta por área:** `GET /api/kds/queue?area=Cocina` con el nombre exacto del área (los valores sembrados son `Cocina` y `Barra`).
+2. **Botones de cocina con cuerpo mínimo:** enviar exclusivamente `{ "status": "PREPARING" }` / `{ "status": "READY" }`; nunca adjuntar `quantity`, `notes`, `modifiers`, `reason` ni `authorizedByUserId` en la misma petición.
+3. **`elapsedMinutes` viene calculado** por el backend (minutos desde `itemCreatedAt`, UTC); mostrarlo tal cual, no recalcularlo en el cliente.
+4. **Notificación en sala por polling:** consultar `GET /api/kds/notifications` con la cadencia que defina la Fase 4.2 (RNF-02); no existe push en esta fase.
+5. **`sentAt` es solo lectura:** el servidor lo sella (también en comandas sincronizadas offline); usarlo para ordenar la cola, nunca enviarlo.
+6. **Estados siempre en código inglés** (`PENDING`, `PREPARING`, `READY`, ...); `statusLabel` únicamente para mostrar.
+7. **Área por categoría:** `destinationArea` opcional en `CategoryRequest`; si un producto no trae `destinationArea`, el backend resuelve `category.destinationArea` ?? `"Cocina"`.
+8. **Errores:** cuerpo uniforme `{ "error": "mensaje en español" }`; mostrarlo tal cual. Literales nuevos relevantes: `"Transición reservada al área de cocina"` (waiter intenta despachar), `"El rol de cocina solo puede actualizar el estado de preparación"` (kitchen con campos extra), `"Stock insuficiente para el producto <nombre>"` (transmisión), `"Área de preparación no encontrada"` (filtro inexistente).
+
+### 7.3 Prohibiciones
+
+* **El mesonero (ni ningún cliente) envía `PREPARING`/`READY`** — ni online ni en lotes offline: el lote los rechaza con `INVALID_TRANSITION` y mensaje `"Transición exclusiva del área de cocina"`. Esas transiciones son exclusivas del rol cocina en el KDS online.
+* No enviar `sentAt`, `elapsedMinutes`, `categoriesCount`, `readyItemsCount` ni `readyItemNames` (derivados/solo lectura).
+* No implementar reservas ni deducción de stock en el cliente: el backend es la autoridad de inventario (RF-09/RN-05).
+* No usar `tableNumber` de los DTO del KDS en types compartidos con `tableNumberIdentifier` de M3: claves distintas para el mismo dato (`numberIdentifier`), ver §11.12 de la especificación.
+* La cola de impresión no existe en esta fase: no construir UI de impresión térmica contra el backend (§11.1 de la especificación).

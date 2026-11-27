@@ -39,7 +39,7 @@ Los elementos están clasificados según la metodología **MoSCoW** (Must Have, 
 - [ ] **CH-M02-06 (Must Have):** Desarrollar administración de insumos y materias primas con unidades de base, unidad de compra y factor de conversión.
 - [x] **CH-M02-07 (Should Have):** Implementar registro de proveedores comerciales y directorio fiscal (RIF, razón social, contacto) [RF-26].
 - [x] **CH-M02-08 (Must Have):** Implementar registro de facturas de compra y entrada de inventario con actualización automática del costo promedio ponderado [RF-27].
-- [ ] **CH-M02-09 (Must Have):** Desarrollar deducción automática de existencias al pasar pedidos a En Preparación o confirmación directa [RF-28].
+- [ ] **CH-M02-09 (Must Have):** Desarrollar deducción automática de existencias al pasar pedidos a En Preparación o confirmación directa [RF-28]. **Nota:** la deducción al pasar a `PREPARING` (compuestos por receta, simples directos) queda especificada en la Fase 4.1 (`docs/specs/MODULO4_BACKEND_SPEC.md` §4.4.3/§6.2); el disparador alterno «confirmación directa sin cocina» se declara diferido (§11.10 de esa especificación). La casilla no se marca hasta cerrar y validar esa fase.
 - [x] **CH-M02-10 (Should Have):** Desarrollar ajustes manuales de inventario y registro obligatorio de mermas con motivos formales y auditoría [RF-29].
 
 ---
@@ -61,9 +61,11 @@ Los elementos están clasificados según la metodología **MoSCoW** (Must Have, 
 
 ## Módulo 4: Despacho a Cocina y Barra - KDS (Fase 4)
 
-- [ ] **CH-M04-01 (Should Have):** Desarrollar parametrización de áreas de preparación (Cocina general / Barra) y asociación con categorías del menú [RF-18].
-- [ ] **CH-M04-02 (Must Have):** Implementar transmisión y emisión de comandas a despacho con división automática por destino y reserva temporal de insumos [RF-19].
-- [ ] **CH-M04-03 (Must Have):** Desarrollar pantallas KDS y colas de preparación cronológicas para actualización de estados (En Preparación, Listo para Servir) con notificación visual en sala [RF-20].
+> **Estado de la Fase 4.1 (solo backend):** especificada en `docs/specs/MODULO4_BACKEND_SPEC.md`. Las casillas de este módulo **no se marcan** hasta completar también la Fase 4.2 (frontend PWA: pantallas KDS por área, botones de cocina y notificación visual en sala). Alcance diferido: cola de impresión térmica fuera de esta fase (solo pantalla KDS, ver §11.1 de la especificación); la notificación «instantánea» se sirve como endpoint consultable por polling (§11.17); precuenta fiscal y cobro en M5.
+
+- [ ] **CH-M04-01 (Should Have):** Desarrollar parametrización de áreas de preparación (Cocina general / Barra) y asociación con categorías del menú [RF-18]. **Backend (Fase 4.1):** `GET/POST/PUT/DELETE /api/preparation-areas` (tabla `preparation_areas` con semilla `Cocina`/`Barra`) y `destinationArea` opcional en categorías como valor por defecto del producto.
+- [ ] **CH-M04-02 (Must Have):** Implementar transmisión y emisión de comandas a despacho con división automática por destino y reserva temporal de insumos [RF-19]. **Backend (Fase 4.1):** la transmisión es la transición `OPEN→SENT` de `PATCH /api/orders/{id}/status`, que valida stock, crea filas en `supply_reservations` y sella `sentAt`; la «división por destino» es el snapshot `destinationArea` de cada ítem + el filtro `?area=` del KDS.
+- [ ] **CH-M04-03 (Must Have):** Desarrollar pantallas KDS y colas de preparación cronológicas para actualización de estados (En Preparación, Listo para Servir) con notificación visual en sala [RF-20]. **Backend (Fase 4.1):** `GET /api/kds/queue?area=` (FIFO por `sentAt`), `GET /api/kds/notifications` (fuente de la notificación en sala) y transiciones `PENDING→PREPARING→READY` por `ROLE_kitchen` en `PATCH /api/orders/{id}/items/{itemId}`, con deducción de existencias al `PREPARING` (RF-28). **Pendiente:** pantallas KDS, cronómetro y notificación visual en la PWA (Fase 4.2).
 
 ---
 

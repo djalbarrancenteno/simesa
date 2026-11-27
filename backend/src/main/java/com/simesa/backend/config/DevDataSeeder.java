@@ -1,11 +1,13 @@
 package com.simesa.backend.config;
 
 import com.simesa.backend.model.DiningTable;
+import com.simesa.backend.model.PreparationArea;
 import com.simesa.backend.model.Role;
 import com.simesa.backend.model.Sector;
 import com.simesa.backend.model.User;
 import com.simesa.backend.model.enums.TableStatus;
 import com.simesa.backend.repository.DiningTableRepository;
+import com.simesa.backend.repository.PreparationAreaRepository;
 import com.simesa.backend.repository.RoleRepository;
 import com.simesa.backend.repository.SectorRepository;
 import com.simesa.backend.repository.UserRepository;
@@ -32,6 +34,9 @@ public class DevDataSeeder implements CommandLineRunner {
     @Autowired
     private DiningTableRepository diningTableRepository;
 
+    @Autowired
+    private PreparationAreaRepository preparationAreaRepository;
+
     @Override
     public void run(String... args) {
         Role adminRole = roleRepository.findByName("admin")
@@ -48,8 +53,10 @@ public class DevDataSeeder implements CommandLineRunner {
         userRepository.save(adminUser);
 
         seedSectorsAndTables();
+        seedPreparationAreas();
 
         System.out.println("DevDataSeeder: 3 sectores y 7 mesas de ejemplo listos");
+        System.out.println("DevDataSeeder: 2 áreas de preparación de ejemplo listas");
     }
 
     /**
@@ -87,5 +94,31 @@ public class DevDataSeeder implements CommandLineRunner {
         table.setStatus(TableStatus.AVAILABLE);
         table.setIsActive(true);
         return diningTableRepository.save(table);
+    }
+
+    /**
+     * Semilla idempotente de las áreas de preparación de RF-18 (Fase 4.1, CH-M04-01,
+     * {@code MODULO4_BACKEND_SPEC.md §8.1}): «Cocina» y «Barra» activas. Los nombres coinciden
+     * deliberadamente con los {@code destinationArea} ya usados por productos (default M2) e
+     * ítems, de modo que el filtro de la cola KDS resuelve sin migración.
+     * Idempotencia por clave natural: {@code findByName(...).orElseGet(save)} — reiniciar no duplica.
+     * No se siembran categorías, productos, reservas ni comandas (regla actual).
+     */
+    private void seedPreparationAreas() {
+        preparationAreaRepository.findByName("Cocina")
+                .orElseGet(() -> saveArea("Cocina", "Cocina general"));
+        preparationAreaRepository.findByName("Barra")
+                .orElseGet(() -> saveArea("Barra", "Barra de bebidas"));
+    }
+
+    /**
+     * Crea un área de preparación de ejemplo (activa) con su descripción.
+     */
+    private PreparationArea saveArea(String name, String description) {
+        PreparationArea area = new PreparationArea();
+        area.setName(name);
+        area.setDescription(description);
+        area.setIsActive(true);
+        return preparationAreaRepository.save(area);
     }
 }

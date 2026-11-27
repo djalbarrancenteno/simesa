@@ -35,6 +35,10 @@ public interface CustomerOrderRepository extends JpaRepository<CustomerOrder, In
     /** Lista las comandas por estado. */
     List<CustomerOrder> findByStatus(OrderStatus status);
 
+    /** Lista las comandas en varios estados (notificaciones KDS OPEN|SENT,
+     * {@code MODULO4_BACKEND_SPEC.md §2.8 / §4.3.2}). */
+    List<CustomerOrder> findByStatusIn(List<OrderStatus> statuses);
+
     /** Lista las comandas de un mesonero. */
     List<CustomerOrder> findByUserId(Integer userId);
 

@@ -22,4 +22,8 @@ public interface ProductRepository extends JpaRepository<Product, Integer> {
     List<Product> findByDestinationAreaAndIsActiveTrue(String destinationArea);
 
     boolean existsByNameAndIsActiveTrue(String name);
+
+    /** Verifica si algún producto referencia el área por nombre (409 de renombrado/eliminación de
+     * áreas de preparación, {@code MODULO4_BACKEND_SPEC.md §4.2.3 / §4.2.4}). */
+    boolean existsByDestinationArea(String destinationArea);
 }

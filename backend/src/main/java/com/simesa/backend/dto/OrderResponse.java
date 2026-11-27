@@ -19,6 +19,10 @@ import java.util.UUID;
  * <p>
  * {@code subtotal} y {@code itemsCount} se calculan sobre los ítems con estado distinto de
  * {@code CANCELLED} (§4.5.5). La etiqueta en español se arma desde el enum ({@code statusLabel}).
+ * <p>
+ * (M4) {@code sentAt}: sello UTC de la transmisión a despacho (RF-19,
+ * {@code MODULO4_BACKEND_SPEC.md §4.5.1}); ISO-8601 con sufijo {@code Z}, {@code null}
+ * si la comanda no ha sido transmitida. Solo lectura: lo sella el servidor.
  */
 public record OrderResponse(
         Integer id,
@@ -32,6 +36,7 @@ public record OrderResponse(
         String clientTaxId,
         OrderStatus status,
         String statusLabel,
+        OffsetDateTime sentAt,
         List<OrderItemResponse> items,
         BigDecimal subtotal,
         Integer itemsCount,
@@ -39,9 +44,32 @@ public record OrderResponse(
         OffsetDateTime createdAt,
         OffsetDateTime updatedAt) {
 
+    /** Constructor de conveniencia retrocompatible (comanda no transmitida, {@code sentAt = null}). */
+    public OrderResponse(Integer id,
+                          UUID clientUuid,
+                          Integer tableId,
+                          String tableNumberIdentifier,
+                          Integer userId,
+                          String userFullName,
+                          Integer dinersCount,
+                          String clientName,
+                          String clientTaxId,
+                          OrderStatus status,
+                          String statusLabel,
+                          List<OrderItemResponse> items,
+                          BigDecimal subtotal,
+                          Integer itemsCount,
+                          String syncStatus,
+                          OffsetDateTime createdAt,
+                          OffsetDateTime updatedAt) {
+        this(id, clientUuid, tableId, tableNumberIdentifier, userId, userFullName, dinersCount,
+                clientName, clientTaxId, status, statusLabel, null, items, subtotal, itemsCount,
+                syncStatus, createdAt, updatedAt);
+    }
+
     public static OrderResponse from(CustomerOrder order,
-                                    List<OrderItem> items,
-                                    Map<Integer, List<ItemModifier>> modifiersByItemId) {
+                                     List<OrderItem> items,
+                                     Map<Integer, List<ItemModifier>> modifiersByItemId) {
         List<OrderItemResponse> itemResponses = new ArrayList<>();
         BigDecimal subtotal = BigDecimal.ZERO;
         int itemsCount = 0;
@@ -75,6 +103,7 @@ public record OrderResponse(
                 order.getClientTaxId(),
                 order.getStatus(),
                 order.getStatus() != null ? order.getStatus().getLabel() : null,
+                order.getSentAt(),
                 itemResponses,
                 subtotal,
                 itemsCount,

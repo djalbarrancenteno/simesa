@@ -26,6 +26,8 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -36,6 +38,12 @@ import java.util.Set;
  * Aplica un payload de comanda individual dentro de su propia transacción {@code REQUIRES_NEW}
  * (CH-M03-08, §6.3): idempotencia por {@code clientUuid}, LWW por {@code updatedAt}, restricciones
  * de estado y generación de conflictos.
+ * <p>
+ * (M4) Doctrina offline ({@code MODULO4_BACKEND_SPEC.md §6.5}): sin reservas y sin validación
+ * de stock (RN-05: saldos negativos transitorios); rechazo de las transiciones de despacho
+ * {@code PREPARING/READY} de los lotes de cliente (exclusivas del área de cocina, KDS online
+ * de LAN) y sellado de {@code sentAt} con el reloj del servidor al aplicar comandas que quedan
+ * en {@code SENT} (§11.4).
  */
 @Service
 public class OrderSyncApplier {
@@ -116,6 +124,17 @@ public class OrderSyncApplier {
             return Outcome.conflict(new OrderSyncConflict(payload.clientUuid(), null, "VALIDATION_ERROR",
                     "Estado no permitido en creación offline: " + payload.status(), null));
         }
+        // (M4) Rechazo de estados de despacho en lotes de cliente (§6.5.2): los mesoneros no
+        // pueden auto-avanzar ítems — PREPARING/READY son transición exclusiva del área de
+        // cocina (literal M4, antes «Transición reservada al Módulo 4», §11.18) y la prohibición
+        // M3 de crear ítems DELIVERED offline se mantiene con el mismo código. Se valida todo el
+        // lote de ítems ANTES de escribir la comanda (Y-50: comanda sin escribir).
+        for (OrderSyncItem itemPayload : payload.items()) {
+            if (itemPayload.status() != ItemStatus.PENDING && itemPayload.status() != ItemStatus.CANCELLED) {
+                return Outcome.conflict(new OrderSyncConflict(payload.clientUuid(), itemPayload.clientUuid(),
+                        "INVALID_TRANSITION", "Transición exclusiva del área de cocina", null));
+            }
+        }
 
         CustomerOrder newOrder = new CustomerOrder();
         newOrder.setClientUuid(payload.clientUuid());
@@ -125,6 +144,12 @@ public class OrderSyncApplier {
         newOrder.setClientName(payload.clientName());
         newOrder.setClientTaxId(payload.clientTaxId());
         newOrder.setStatus(payload.status());
+        // (M4) Sello del servidor al aplicar una creación que llega ya en SENT (§6.5.3 / §11.4):
+        // la cola FIFO del KDS debe ser total y determinista también con comandas offline.
+        // Sin reservas y sin validación de stock (RN-05 offline).
+        if (payload.status() == OrderStatus.SENT) {
+            newOrder.setSentAt(OffsetDateTime.now(ZoneOffset.UTC));
+        }
         newOrder.setSyncStatus("SYNCED");
         CustomerOrder savedOrder = customerOrderRepository.save(newOrder);
         table.setStatus(TableStatus.OCCUPIED);
@@ -141,10 +166,6 @@ public class OrderSyncApplier {
             if (!Boolean.TRUE.equals(product.getIsActive())) {
                 return Outcome.conflict(new OrderSyncConflict(payload.clientUuid(), itemPayload.clientUuid(), "VALIDATION_ERROR",
                         "El producto está inactivo", null));
-            }
-            if (itemPayload.status() != ItemStatus.PENDING && itemPayload.status() != ItemStatus.CANCELLED) {
-                return Outcome.conflict(new OrderSyncConflict(payload.clientUuid(), itemPayload.clientUuid(),
-                        "INVALID_TRANSITION", "Transición reservada al Módulo 4", null));
             }
             OrderItem item = new OrderItem();
             item.setClientUuid(itemPayload.clientUuid());
@@ -204,8 +225,24 @@ public class OrderSyncApplier {
             return Outcome.conflict(new OrderSyncConflict(payload.clientUuid(), null, "INVALID_TRANSITION",
                     "Transición de estado no permitida: " + from.getCode() + " → " + to.getCode(), server.getUpdatedAt()));
         }
+        // (M4) Los lotes de cliente no pueden auto-avanzar ítems de despacho (§6.5.2): PREPARING/READY
+        // son transición exclusiva del área de cocina (KDS online de LAN), con el literal M4
+        // (antes «Transición reservada al Módulo 4», §11.18). Se rechaza antes de mutar el
+        // servidor (Y-51: servidor sin cambios). La actualización offline a DELIVERED/CANCELLED
+        // del comportamiento M3 se mantiene.
+        for (OrderSyncItem itemPayload : payload.items()) {
+            if (itemPayload.status() == ItemStatus.PREPARING || itemPayload.status() == ItemStatus.READY) {
+                return Outcome.conflict(new OrderSyncConflict(payload.clientUuid(), itemPayload.clientUuid(),
+                        "INVALID_TRANSITION", "Transición exclusiva del área de cocina", server.getUpdatedAt()));
+            }
+        }
 
         server.setStatus(to);
+        // (M4) Sello del servidor al aplicar una actualización que deja la comanda en SENT
+        // (§6.5.3 / §11.4): sin reservas y sin validación de stock (RN-05 offline).
+        if (to == OrderStatus.SENT) {
+            server.setSentAt(OffsetDateTime.now(ZoneOffset.UTC));
+        }
         server.setDinersCount(payload.dinersCount());
         server.setClientName(payload.clientName());
         server.setClientTaxId(payload.clientTaxId());

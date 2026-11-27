@@ -13,3 +13,6 @@ backend/.vscode/
 # Archivos del sistema operativo
 .DS_Store
 Thumbs.db
+
+# Log de ejecución local del backend (artefacto de arranque, no se versiona)
+backend-run.log

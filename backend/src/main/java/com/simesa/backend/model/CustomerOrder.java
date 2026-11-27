@@ -18,6 +18,7 @@ import jakarta.persistence.UniqueConstraint;
 import org.hibernate.annotations.OnDelete;
 import org.hibernate.annotations.OnDeleteAction;
 
+import java.time.OffsetDateTime;
 import java.util.UUID;
 
 /**
@@ -38,7 +39,8 @@ import java.util.UUID;
     indexes = {
         @Index(name = "idx_orders_table_id", columnList = "table_id"),
         @Index(name = "idx_orders_user_id", columnList = "user_id"),
-        @Index(name = "idx_orders_status", columnList = "status")
+        @Index(name = "idx_orders_status", columnList = "status"),
+        @Index(name = "idx_orders_sent_at", columnList = "sent_at")
     }
 )
 public class CustomerOrder extends Auditable {
@@ -89,6 +91,17 @@ public class CustomerOrder extends Auditable {
     @Enumerated(EnumType.STRING)
     @Column(length = 20, nullable = false)
     private OrderStatus status = OrderStatus.OPEN;
+
+    /** Sello UTC de la transmisión a despacho (TIMESTAMP WITH TIME ZONE, NULL).
+     * Lo estampa el servidor al aplicar {@code OPEN→SENT} (online y offline) en la misma
+     * transacción que las reservas; da el orden FIFO cronológico de la cola KDS
+     * ({@code MODULO4_BACKEND_SPEC.md §4.3.1}) y se re-sella al reenviar tras una reversión
+     * {@code PREBILL→OPEN} ({@code MODULO4_BACKEND_SPEC.md §11.16}).
+     * Trazabilidad: RF-19 «registrando la hora de emisión», CH-M04-02,
+     * {@code MODULO4_BACKEND_SPEC.md §2.4}.
+     */
+    @Column(name = "sent_at")
+    private OffsetDateTime sentAt;
 
     public CustomerOrder() {}
 
@@ -154,5 +167,13 @@ public class CustomerOrder extends Auditable {
 
     public void setStatus(OrderStatus status) {
         this.status = status;
+    }
+
+    public OffsetDateTime getSentAt() {
+        return sentAt;
+    }
+
+    public void setSentAt(OffsetDateTime sentAt) {
+        this.sentAt = sentAt;
     }
 }

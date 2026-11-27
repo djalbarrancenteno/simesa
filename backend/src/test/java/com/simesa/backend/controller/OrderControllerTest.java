@@ -2,6 +2,7 @@ package com.simesa.backend.controller;
 
 import com.simesa.backend.dto.OrderItemRequest;
 import com.simesa.backend.dto.OrderItemResponse;
+import com.simesa.backend.dto.OrderItemUpdateRequest;
 import com.simesa.backend.dto.OrderMergeRequest;
 import com.simesa.backend.dto.OrderRequest;
 import com.simesa.backend.dto.OrderResponse;
@@ -215,5 +216,39 @@ class OrderControllerTest {
 
         assertEquals(200, entity.getStatusCode().value());
         verify(orderService).mergeOrders(100, request, 5, "waiter");
+    }
+
+    @Test
+    @DisplayName("M4 §9.2 (regresión): PATCH items delega orderId, itemId, request, userId y rol como en M3")
+    void testUpdateItemDelegates() {
+        authenticate();
+        OrderItemUpdateRequest request = new OrderItemUpdateRequest(null, "Sin cebolla", null, null, null, null);
+        when(orderService.updateItem(100, 300, request, 5, "waiter")).thenReturn(sampleItemResponse());
+
+        ResponseEntity<OrderItemResponse> entity = orderController.updateItem(100, 300, request);
+
+        assertEquals(200, entity.getStatusCode().value());
+        assertEquals(300, entity.getBody().id());
+        verify(orderService).updateItem(100, 300, request, 5, "waiter");
+    }
+
+    @Test
+    @DisplayName("M4 §4.4.3: el rol kitchen autenticado llega al servicio (matriz §7.4 verificable)")
+    void testUpdateItemKitchenRoleReachesService() {
+        // Sesión JWT simulada de cocina: la anotación admite ROLE_kitchen y es el servicio
+        // el que impone la matriz de §4.4.3 (restricción de servicio, §5 regla 1).
+        User kitchenUser = new User();
+        kitchenUser.setId(8);
+        SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken("cocina1", "n/a",
+                        List.of(new SimpleGrantedAuthority("ROLE_kitchen"))));
+        when(userRepository.findByUsername("cocina1")).thenReturn(Optional.of(kitchenUser));
+        OrderItemUpdateRequest request = new OrderItemUpdateRequest(null, null, null, ItemStatus.PREPARING, null, null);
+        when(orderService.updateItem(100, 300, request, 8, "kitchen")).thenReturn(sampleItemResponse());
+
+        ResponseEntity<OrderItemResponse> entity = orderController.updateItem(100, 300, request);
+
+        assertEquals(200, entity.getStatusCode().value());
+        verify(orderService).updateItem(100, 300, request, 8, "kitchen");
     }
 }
