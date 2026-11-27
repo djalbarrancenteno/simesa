@@ -1,9 +1,11 @@
 # Diccionario de Datos del Sistema PWA de Restaurantes (SIMESA)
 
 **Estándar de Referencia:** IEEE 830 / IEEE 1016 / ISO/IEC/IEEE 29148  
-**Versión:** 1.0  
+**Versión:** 1.1  
 **Fecha:** Noviembre 2026  
-**Documento Base:** Especificación Técnica Consolidada (`docs/specs/especificacion_general.md`) y Plan de Desarrollo (`docs/specs/plan_desarrollo.md`).
+**Documento Base:** Especificación Técnica Consolidada (`docs/specs/especificacion_general.md`), Plan de Desarrollo (`docs/specs/plan_desarrollo.md`) y Especificación de Backend del Módulo 3 (`docs/specs/MODULO3_BACKEND_SPEC.md`).
+
+> **Cambios de la versión 1.1 (Módulo 3):** los estados de `tables`, `orders` y `order_items` se persisten como **códigos en inglés en mayúsculas** (con equivalencia en español documentada en §5.6); `orders` incorpora `client_uuid`; `order_items` incorpora `client_uuid` y las columnas de anulación/merma exigidas por RF-17; se documenta el tratamiento del identificador reservado `tables`.
 
 ---
 
@@ -185,17 +187,24 @@ El presente **Diccionario de Datos** especifica formalmente la arquitectura rela
 - **Columnas:**
   - `id`: `SERIAL` / `INTEGER` | **PK, NOT NULL** | Identificador único autoincremental del sector.
   - `name`: `VARCHAR(100)` | **NOT NULL, UNIQUE** | Nombre descriptivo del sector físico.
+  - `created_at`: `TIMESTAMP WITH TIME ZONE` | **NOT NULL, DEFAULT CURRENT_TIMESTAMP** | Marca de tiempo UTC de creación (heredado de `Auditable`, CH-M01-02).
+  - `updated_at`: `TIMESTAMP WITH TIME ZONE` | **NOT NULL, DEFAULT CURRENT_TIMESTAMP** | Marca de tiempo UTC de la última modificación (heredado de `Auditable`).
+  - `sync_status`: `VARCHAR(20)` | **NOT NULL, DEFAULT 'PENDING'** | Estado de sincronización (`PENDING`, `SYNCED`, `CONFLICT`), heredado de `Auditable`.
+- **Nota:** `sectors` no define `is_active`; su baja es física y solo se permite cuando no tiene mesas asociadas (`ON DELETE RESTRICT` desde `tables`).
 
 ### 5.2 Tabla `tables`
 - **Propósito:** Representa cada mesa física del salón con su capacidad de comensales y estado operativo en tiempo real.
+- **Nota de implementación (identificador reservado):** `tables` colisiona con `INFORMATION_SCHEMA.TABLES` en H2. En JPA se declara como `` @Table(name = "`tables`") ``, de modo que Hibernate emita el identificador citado (`"tables"`) según el dialecto. Todo SQL nativo debe escribir `"tables"` entre comillas dobles. **No se renombra la tabla.**
 - **Columnas:**
   - `id`: `SERIAL` / `INTEGER` | **PK, NOT NULL** | Identificador único autoincremental de la mesa.
   - `sector_id`: `INTEGER` | **FK, NOT NULL** | Sector al que pertenece la mesa (`sectors.id`).
-  - `number_identifier`: `VARCHAR(30)` | **NOT NULL** | Número o código identificador visible de la mesa (ej. `M-01`, `T-12`).
-  - `capacity`: `INTEGER` | **NOT NULL, DEFAULT 4** | Capacidad máxima recomendada de comensales.
-  - `status`: `VARCHAR(30)` | **NOT NULL, DEFAULT 'Disponible'** | Estado operativo actual (`Disponible`, `Reservada`, `Ocupada`, `Por cobrar`).
+  - `number_identifier`: `VARCHAR(30)` | **NOT NULL, UNIQUE** | Número o código identificador visible de la mesa (ej. `M-01`, `T-12`).
+  - `capacity`: `INTEGER` | **NOT NULL, DEFAULT 4** | Capacidad máxima recomendada de comensales (`>= 1`).
+  - `status`: `VARCHAR(20)` | **NOT NULL, DEFAULT 'AVAILABLE'** | Estado operativo actual. Valores: `AVAILABLE` (Disponible), `RESERVED` (Reservada), `OCCUPIED` (Ocupada), `TO_BILL` (Por cobrar). Ver §5.6.
   - `is_active`: `BOOLEAN` | **NOT NULL, DEFAULT TRUE** | Estado de habilitación física de la mesa.
-  - `updated_at`: `TIMESTAMP WITH TIME ZONE` | **NOT NULL, DEFAULT CURRENT_TIMESTAMP** | Marca de tiempo UTC de la última modificación del registro, fundamental para soportar la sincronización offline determinista por marcas de tiempo (RNF-01, RNF-09). Actualizada automáticamente ante cambios.
+  - `created_at`: `TIMESTAMP WITH TIME ZONE` | **NOT NULL, DEFAULT CURRENT_TIMESTAMP** | Marca de tiempo UTC de creación (heredado de `Auditable`).
+  - `updated_at`: `TIMESTAMP WITH TIME ZONE` | **NOT NULL, DEFAULT CURRENT_TIMESTAMP** | Marca de tiempo UTC de la última modificación, fundamental para la sincronización offline determinista por marcas de tiempo (RNF-01, RNF-09). Actualizada automáticamente ante cambios.
+  - `sync_status`: `VARCHAR(20)` | **NOT NULL, DEFAULT 'PENDING'** | Estado de sincronización, heredado de `Auditable`.
 - **Relaciones (FK):**
   - `sector_id` → `sectors(id)` | `ON DELETE RESTRICT` / `ON UPDATE CASCADE`
 
@@ -203,34 +212,48 @@ El presente **Diccionario de Datos** especifica formalmente la arquitectura rela
 - **Propósito:** Almacena la comanda o cuenta activa asociada a una mesa, registrando al mesonero responsable, comensales y datos fiscales opcionales del cliente.
 - **Columnas:**
   - `id`: `SERIAL` / `INTEGER` | **PK, NOT NULL** | Identificador único autoincremental de la comanda.
-  - `table_id`: `INTEGER` | **FK, NOT NULL** | Mesa asociada (`tables.id`). Según RN-06, una mesa solo admite una comanda activa simultánea.
+  - `client_uuid`: `UUID` | **NOT NULL, UNIQUE** | Identificador generado por el cliente (o por el servidor si no se envía). Clave de idempotencia para la sincronización offline (RNF-01, RNF-09). Restricción `uk_orders_client_uuid`.
+  - `table_id`: `INTEGER` | **FK, NOT NULL** | Mesa asociada (`"tables".id`). Según RN-06, una mesa solo admite una comanda activa simultánea.
   - `user_id`: `INTEGER` | **FK, NOT NULL** | Mesonero creador y custodio de la comanda (`users.id`) conforme a RN-04.
-  - `diners_count`: `INTEGER` | **NOT NULL, DEFAULT 1** | Número de comensales atendidos en la cuenta.
+  - `diners_count`: `INTEGER` | **NOT NULL, DEFAULT 1** | Número de comensales atendidos en la cuenta (`>= 1`).
   - `client_name`: `VARCHAR(150)` | **NULL** | Nombre o razón social del cliente para facturación.
   - `client_tax_id`: `VARCHAR(30)` | **NULL** | Cédula o RIF del cliente para facturación.
-  - `status`: `VARCHAR(30)` | **NOT NULL, DEFAULT 'Abierta'** | Estado de la comanda (`Abierta`, `Enviada`, `Precuenta`, `Cobrada`, `Anulada`).
+  - `status`: `VARCHAR(20)` | **NOT NULL, DEFAULT 'OPEN'** | Estado de la comanda. Valores: `OPEN` (Abierta), `SENT` (Enviada), `PREBILL` (Precuenta), `PAID` (Cobrada), `CANCELLED` (Anulada). Ver §5.6.
   - `created_at`: `TIMESTAMP WITH TIME ZONE` | **NOT NULL, DEFAULT CURRENT_TIMESTAMP** | Fecha y hora UTC de apertura de la comanda.
   - `updated_at`: `TIMESTAMP WITH TIME ZONE` | **NOT NULL, DEFAULT CURRENT_TIMESTAMP** | Marca de tiempo UTC de la última modificación del registro, fundamental para soportar la sincronización offline determinista por marcas de tiempo (RNF-01, RNF-09). Actualizada automáticamente ante cambios.
+  - `sync_status`: `VARCHAR(20)` | **NOT NULL, DEFAULT 'PENDING'** | Estado de sincronización, heredado de `Auditable`.
 - **Relaciones (FK):**
-  - `table_id` → `tables(id)` | `ON DELETE RESTRICT` / `ON UPDATE CASCADE`
+  - `table_id` → `"tables"(id)` | `ON DELETE RESTRICT` / `ON UPDATE CASCADE`
   - `user_id` → `users(id)` | `ON DELETE RESTRICT` / `ON UPDATE CASCADE`
+- **Restricciones de negocio:**
+  - RN-06 se garantiza en la capa de servicio (bloqueo pesimista sobre la fila de `tables` + verificación de comandas `OPEN`/`SENT`), porque H2 no soporta índices únicos parciales.
 
 ### 5.4 Tabla `order_items`
 - **Propósito:** Almacena cada producto o plato específico solicitado dentro de una comanda, con su estado de preparación en KDS y precio unitario vigente.
 - **Columnas:**
   - `id`: `SERIAL` / `INTEGER` | **PK, NOT NULL** | Identificador único autoincremental del ítem de comanda.
+  - `client_uuid`: `UUID` | **NOT NULL** | Identificador generado por el cliente (o por el servidor si no se envía) para idempotencia de la sincronización offline. Restricción `uk_order_items_order_client_uuid` sobre (`order_id`, `client_uuid`).
   - `order_id`: `INTEGER` | **FK, NOT NULL** | Comanda a la que pertenece (`orders.id`).
   - `product_id`: `INTEGER` | **FK, NOT NULL** | Producto solicitado (`products.id`).
-  - `quantity`: `INTEGER` | **NOT NULL, DEFAULT 1** | Cantidad solicitada del producto.
-  - `unit_price`: `DECIMAL(12,2)` | **NOT NULL** | Precio unitario al momento de la orden (incluyendo promociones aplicadas).
-  - `status`: `VARCHAR(30)` | **NOT NULL, DEFAULT 'Pendiente'** | Estado de despacho KDS (`Pendiente`, `En Preparación`, `Listo para Servir`, `Entregado`, `Anulado`).
-  - `destination_area`: `VARCHAR(30)` | **NOT NULL** | Área de preparación asignada (`Cocina`, `Barra`).
+  - `quantity`: `INTEGER` | **NOT NULL, DEFAULT 1** | Cantidad solicitada del producto (`>= 1`).
+  - `unit_price`: `DECIMAL(12,2)` | **NOT NULL** | Precio unitario al momento de la orden (incluyendo promociones aplicadas). Es un *snapshot*: no se recalcula si el producto cambia de precio.
+  - `status`: `VARCHAR(20)` | **NOT NULL, DEFAULT 'PENDING'** | Estado de despacho KDS. Valores: `PENDING` (Pendiente), `PREPARING` (En Preparación), `READY` (Listo para Servir), `DELIVERED` (Entregado), `CANCELLED` (Anulado). Ver §5.6.
+  - `destination_area`: `VARCHAR(30)` | **NOT NULL** | Área de preparación asignada (`Cocina`, `Barra`). *Snapshot* de `products.destination_area`.
   - `notes`: `VARCHAR(255)` | **NULL** | Observaciones o requerimientos especiales del plato (ej. `Sin cebolla`, `Término medio`).
+  - `cancelled_by_user_id`: `INTEGER` | **FK, NULL** | Usuario que ejecutó la anulación o disminución (RF-17).
+  - `authorized_by_user_id`: `INTEGER` | **FK, NULL** | Administrador que autorizó la anulación/disminución cuando el ítem ya estaba en preparación o listo (RF-17).
+  - `cancellation_reason`: `VARCHAR(255)` | **NULL** | Motivo obligatorio de la anulación o disminución en estados `PREPARING`, `READY` o `DELIVERED`.
+  - `cancelled_at`: `TIMESTAMP WITH TIME ZONE` | **NULL** | Fecha y hora UTC de la última anulación/disminución.
+  - `is_waste`: `BOOLEAN` | **NOT NULL, DEFAULT FALSE** | Indica que la anulación/disminución se registró como merma (RF-17, RF-29).
+  - `waste_quantity`: `DECIMAL(12,2)` | **NOT NULL, DEFAULT 0.00** | Cantidad acumulada anulada como merma. El Módulo 4 la materializará en `inventory_adjustments` al existir deducción de stock.
   - `created_at`: `TIMESTAMP WITH TIME ZONE` | **NOT NULL, DEFAULT CURRENT_TIMESTAMP** | Marca de tiempo UTC de emisión del ítem.
   - `updated_at`: `TIMESTAMP WITH TIME ZONE` | **NOT NULL, DEFAULT CURRENT_TIMESTAMP** | Marca de tiempo UTC de la última modificación del registro, fundamental para soportar la sincronización offline determinista por marcas de tiempo (RNF-01, RNF-09). Actualizada automáticamente ante cambios.
+  - `sync_status`: `VARCHAR(20)` | **NOT NULL, DEFAULT 'PENDING'** | Estado de sincronización, heredado de `Auditable`.
 - **Relaciones (FK):**
   - `order_id` → `orders(id)` | `ON DELETE CASCADE` / `ON UPDATE CASCADE`
   - `product_id` → `products(id)` | `ON DELETE RESTRICT` / `ON UPDATE CASCADE`
+  - `cancelled_by_user_id` → `users(id)` | `ON DELETE RESTRICT` / `ON UPDATE CASCADE`
+  - `authorized_by_user_id` → `users(id)` | `ON DELETE RESTRICT` / `ON UPDATE CASCADE`
 
 ### 5.5 Tabla `item_modifiers`
 - **Propósito:** Registra modificaciones o agregados opcionales sobre un ítem de comanda (ej. extras, sustituciones de guarnición) con su posible costo adicional.
@@ -238,9 +261,37 @@ El presente **Diccionario de Datos** especifica formalmente la arquitectura rela
   - `id`: `SERIAL` / `INTEGER` | **PK, NOT NULL** | Identificador único del modificador.
   - `order_item_id`: `INTEGER` | **FK, NOT NULL** | Ítem de comanda asociado (`order_items.id`).
   - `modifier_name`: `VARCHAR(100)` | **NOT NULL** | Nombre del modificador o extra (ej. `Extra Queso Cheddar`).
-  - `additional_cost`: `DECIMAL(12,2)` | **NOT NULL, DEFAULT 0.00** | Costo adicional sumado al precio unitario del ítem.
+  - `additional_cost`: `DECIMAL(12,2)` | **NOT NULL, DEFAULT 0.00** | Costo adicional sumado al precio unitario del ítem (`>= 0`).
+  - `created_at` / `updated_at` / `sync_status` | — | **NOT NULL** | Heredados de `Auditable` por uniformidad con CH-M01-02.
 - **Relaciones (FK):**
   - `order_item_id` → `order_items(id)` | `ON DELETE CASCADE` / `ON UPDATE CASCADE`
+
+### 5.6 Equivalencia de estados (código persistido ↔ etiqueta en español)
+
+Los estados se **persisten y serializan en JSON como códigos en inglés y mayúsculas**. La etiqueta en español es funcional (se expone en el campo `statusLabel` de las respuestas) y **no** se almacena. Esta tabla es la referencia única de equivalencia.
+
+| Entidad | Código persistido | Etiqueta en español | Color de referencia en la PWA |
+| :--- | :--- | :--- | :--- |
+| `tables.status` | `AVAILABLE` | Disponible | Verde |
+| `tables.status` | `RESERVED` | Reservada | Amarillo |
+| `tables.status` | `OCCUPIED` | Ocupada | Rojo |
+| `tables.status` | `TO_BILL` | Por cobrar | Azul |
+| `orders.status` | `OPEN` | Abierta | — |
+| `orders.status` | `SENT` | Enviada | — |
+| `orders.status` | `PREBILL` | Precuenta | — |
+| `orders.status` | `PAID` | Cobrada | — |
+| `orders.status` | `CANCELLED` | Anulada | — |
+| `order_items.status` | `PENDING` | Pendiente | — |
+| `order_items.status` | `PREPARING` | En Preparación | — |
+| `order_items.status` | `READY` | Listo para Servir | — |
+| `order_items.status` | `DELIVERED` | Entregado | — |
+| `order_items.status` | `CANCELLED` | Anulado | — |
+
+**Reglas:**
+1. Persistencia: `@Enumerated(EnumType.STRING)` sobre `VARCHAR(20)`.
+2. Serialización JSON: `@JsonValue` devuelve el nombre del enum ⇒ siempre `"OPEN"`, nunca `"Abierta"`.
+3. Deserialización: `@JsonCreator` estricto; un valor distinto de los códigos listados produce `400` (cuerpo o query param).
+4. Prohibido almacenar etiquetas en español en estas columnas. Cualquier cambio de etiqueta es solo de presentación y no requiere migración.
 
 ---
 
@@ -344,8 +395,12 @@ El presente **Diccionario de Datos** especifica formalmente la arquitectura rela
    - Las relaciones dependientes transaccionales (como `order_items` respecto a `orders`, o `invoice_details` respecto a `invoices`) emplean `ON DELETE CASCADE` para garantizar la limpieza lógica de detalles al eliminar cabeceras.
 
 2. **Validaciones de Negocio a Nivel Relacional:**
-   - **RN-01:** La aplicación validará que no existan registros en `order_items` con estado `Pendiente` o `En Preparación` antes de permitir cambiar el estado de la `orders` a `Cobrada` o generar su `invoices`.
+   - **RN-01:** La aplicación validará que no existan registros en `order_items` con estado `PENDING` o `PREPARING` antes de permitir cambiar el estado de la `orders` a `PREBILL`, `PAID` o generar su `invoices`.
    - **RN-02:** El cálculo de `igtf_amount` en la tabla `invoices` se aplicará exclusivamente sobre los montos liquidados en métodos de pago de divisas en efectivo.
    - **RN-03:** El campo `sequential_number` de la tabla `invoices` cuenta con restricción `UNIQUE` para garantizar la correlatividad estricta sin duplicados.
-   - **RN-06:** La relación uno a uno lógica entre una mesa activa (`tables`) y su comanda abierta (`orders`) es garantizada por el modelo operativo donde `orders.status` permanece como `Abierta` o `Enviada` hasta su cobro o anulación.
+   - **RN-06:** La relación uno a uno lógica entre una mesa activa (`"tables"`) y su comanda abierta (`orders`) es garantizada por el modelo operativo donde `orders.status` permanece como `OPEN` o `SENT` hasta su cobro o anulación. La verificación se ejecuta en la capa de servicio con bloqueo pesimista sobre la fila de la mesa (H2 no soporta índices únicos parciales).
    - **RN-08:** Todo proceso de inserción en `invoices` y `payments` exige la existencia de un registro previo en `cash_shifts` con `status = 'Abierto'` para el cajero en sesión.
+
+3. **Alcance diferido del Módulo 3:**
+   - La tabla `reservations` descrita en §2.4 **no se implementa** en la Fase 3.1. Solo se admite marcar una mesa como `RESERVED` manualmente mediante `PATCH /api/tables/{id}/status`. El ciclo formal de reservas (vigencia, titular, conversión a comanda, liberación automática) queda pendiente para una fase posterior.
+   - La deducción de stock por receta al pasar un ítem a `PREPARING` (CH-M02-09) corresponde al Módulo 4; hasta entonces `order_items.is_waste` y `waste_quantity` conservan la evidencia de merma sin generar filas en `inventory_adjustments`.

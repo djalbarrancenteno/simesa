@@ -18,7 +18,7 @@ public class FacturaVenta extends Auditable {
 
     @OneToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "id_comanda", nullable = false, unique = true)
-    private Comanda comanda;
+    private CustomerOrder order;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "id_cajero", nullable = false)
@@ -59,8 +59,13 @@ public class FacturaVenta extends Auditable {
     public String getNumeroControl() { return numeroControl; }
     public void setNumeroControl(String numeroControl) { this.numeroControl = numeroControl; }
 
-    public Comanda getComanda() { return comanda; }
-    public void setComanda(Comanda comanda) { this.comanda = comanda; }
+    public CustomerOrder getOrder() {
+        return order;
+    }
+
+    public void setOrder(CustomerOrder order) {
+        this.order = order;
+    }
 
     public User getCajero() { return cajero; }
     public void setCajero(User cajero) { this.cajero = cajero; }

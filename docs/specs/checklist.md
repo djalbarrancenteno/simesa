@@ -1,93 +1,95 @@
-# EspecificaciÛn TÈcnica: Checklist de Desarrollo - RestaurantePWA
+# Especificaci√≥n T√©cnica: Checklist de Desarrollo - RestaurantePWA
 
-Este documento presenta el checklist detallado de desarrollo estructurado por fases y requerimientos basados en el est·ndar IEEE 830, el documento de requisitos aprobado y las especificaciones tÈcnicas del sistema **RestaurantePWA** (incluyendo turnos de caja, notas de anulaciÛn, IGTF selectivo, reservas y sincronizaciÛn offline).
+Este documento presenta el checklist detallado de desarrollo estructurado por fases y requerimientos basados en el est√°ndar IEEE 830, el documento de requisitos aprobado y las especificaciones t√©cnicas del sistema **RestaurantePWA** (incluyendo turnos de caja, notas de anulaci√≥n, IGTF selectivo, reservas y sincronizaci√≥n offline).
 
-Los elementos est·n clasificados seg˙n la metodologÌa **MoSCoW** (Must Have, Should Have, Could Have) y agrupados por mÛdulos funcionales.
+Los elementos est√°n clasificados seg√∫n la metodolog√≠a **MoSCoW** (Must Have, Should Have, Could Have) y agrupados por m√≥dulos funcionales.
 
 ---
 
 ## Estructura de Fases del Proyecto
 
-- **Fase 1:** N˙cleo de Infraestructura, Seguridad, AutenticaciÛn y Base de Datos Local/Remota.
-- **Fase 2:** MÛdulo de Cat·logo, Men˙, Inventario de Insumos y Recetas.
-- **Fase 3:** GestiÛn de Mesas, Reservas y Captura de Comandas (Modo Online y Offline PWA).
-- **Fase 4:** Despacho a Cocina/Barra (KDS y Cola de ImpresiÛn).
-- **Fase 5:** MÛdulo de Caja, Turnos, Pagos Mixtos, IGTF Selectivo y FacturaciÛn/Anulaciones.
-- **Fase 6:** AdministraciÛn de Compras, Proveedores, Reportes, Exportaciones y ParametrizaciÛn.
+- **Fase 1:** N√∫cleo de Infraestructura, Seguridad, Autenticaci√≥n y Base de Datos Local/Remota.
+- **Fase 2:** M√≥dulo de Cat√°logo, Men√∫, Inventario de Insumos y Recetas.
+- **Fase 3:** Gesti√≥n de Mesas, Reservas y Captura de Comandas (Modo Online y Offline PWA).
+- **Fase 4:** Despacho a Cocina/Barra (KDS y Cola de Impresi√≥n).
+- **Fase 5:** M√≥dulo de Caja, Turnos, Pagos Mixtos, IGTF Selectivo y Facturaci√≥n/Anulaciones.
+- **Fase 6:** Administraci√≥n de Compras, Proveedores, Reportes, Exportaciones y Parametrizaci√≥n.
 
 ---
 
-## MÛdulo 1: Infraestructura, Seguridad y AutenticaciÛn (Fase 1)
+## M√≥dulo 1: Infraestructura, Seguridad y Autenticaci√≥n (Fase 1)
 
-- [x] **CH-M01-01 (Must Have):** Configurar arquitectura base PWA (Service Workers, Web App Manifest, soporte HTTPS/TLS 1.3 y almacenamiento IndexedDB en cliente) [RF-01, RNF-01, RNF-05, RNF-07]. **Adicional:** Configurar Vite y Spring Boot para que escuchen en 0.0.0.0, habiliten HTTPS local (o proxy seguro para Service Workers en LAN) y verifiquen que index.html no tenga enlaces externos. Toda dependencia debe instalarse localmente en node_modules; est· prohibido cargar recursos desde CDNs externos.
-- [x] **CH-M01-02 (Must Have):** Implementar modelo de base de datos relacional central y esquema local offline con control de sincronizaciÛn por estampas de tiempo UTC [RNF-01, RNF-09, RNF-10].
-- [x] **CH-M01-03 (Must Have):** Desarrollar servicio de autenticaciÛn con contraseÒas cifradas mediante hash unidireccional con sal (bcrypt / Argon2) y emisiÛn de tokens JWT (expiraciÛn de 12 horas) [RF-01, RNF-04, RNF-05].
-- [x] **CH-M01-04 (Must Have):** Implementar Control de Acceso Basado en Roles (RBAC) para restringir vistas y operaciones seg˙n perfil (Administrador, Mesonero, Cocina/Barra, Cajero) [RF-02].
-- [x] **CH-M01-05 (Must Have):** Desarrollar interfaz y lÛgica de gestiÛn de cuentas de usuario y control explÌcito de cierre de sesiÛn con validaciÛn de comandas abiertas [RF-03, RF-05].
-- [x] **CH-M01-06 (Should Have):** Desarrollar mÛdulo de registro, autorizaciÛn y baja de terminales y dispositivos asignados por ·rea operativa [RF-04].
-- [x] **CH-M01-07 (Must Have):** Implementar respaldos autom·ticos incrementales y copias completas diarias para garantizar RPO < 1 hora y RTO < 15 minutos [RNF-10].
-
----
-
-## MÛdulo 2: Cat·logo, Men˙, Inventario de Insumos y Recetas (Fase 2)
-
-- [x] **CH-M02-01 (Must Have):** Implementar la administraciÛn de categorÌas del men˙ (crear, consultar, modificar, activar/desactivar) [RF-06].
-- [x] **CH-M02-02 (Must Have):** Desarrollar el registro y gestiÛn de productos simples de venta directa con precio base y existencia inicial [RF-07].
-- [x] **CH-M02-03 (Must Have):** Desarrollar la administraciÛn de productos compuestos (recetas) con desglose de insumos, cantidades y unidades de medida base [RF-08].
-- [x] **CH-M02-04 (Must Have):** Implementar control din·mico de disponibilidad para inhabilitar visualmente productos agotados o sin insumos suficientes en comandas [RF-09, RN-05].
-- [x] **CH-M02-05 (Could Have):** Desarrollar configuraciÛn de tarifas y promociones programadas por porcentaje o precio fijo con vigencia temporal [RF-10].
-- [ ] **CH-M02-06 (Must Have):** Desarrollar administraciÛn de insumos y materias primas con unidades de base, unidad de compra y factor de conversiÛn.
-- [x] **CH-M02-07 (Should Have):** Implementar registro de proveedores comerciales y directorio fiscal (RIF, razÛn social, contacto) [RF-26].
-- [x] **CH-M02-08 (Must Have):** Implementar registro de facturas de compra y entrada de inventario con actualizaciÛn autom·tica del costo promedio ponderado [RF-27].
-- [ ] **CH-M02-09 (Must Have):** Desarrollar deducciÛn autom·tica de existencias al pasar pedidos a  En PreparaciÛn o confirmaciÛn directa [RF-28].
-- [x] **CH-M02-10 (Should Have):** Desarrollar ajustes manuales de inventario y registro obligatorio de mermas con motivos formales y auditorÌa [RF-29].
+- [x] **CH-M01-01 (Must Have):** Configurar arquitectura base PWA (Service Workers, Web App Manifest, soporte HTTPS/TLS 1.3 y almacenamiento IndexedDB en cliente) [RF-01, RNF-01, RNF-05, RNF-07]. **Adicional:** Configurar Vite y Spring Boot para que escuchen en 0.0.0.0, habiliten HTTPS local (o proxy seguro para Service Workers en LAN) y verifiquen que index.html no tenga enlaces externos. Toda dependencia debe instalarse localmente en node_modules; est√° prohibido cargar recursos desde CDNs externos.
+- [x] **CH-M01-02 (Must Have):** Implementar modelo de base de datos relacional central y esquema local offline con control de sincronizaci√≥n por estampas de tiempo UTC [RNF-01, RNF-09, RNF-10].
+- [x] **CH-M01-03 (Must Have):** Desarrollar servicio de autenticaci√≥n con contrase√±as cifradas mediante hash unidireccional con sal (bcrypt / Argon2) y emisi√≥n de tokens JWT (expiraci√≥n de 12 horas) [RF-01, RNF-04, RNF-05].
+- [x] **CH-M01-04 (Must Have):** Implementar Control de Acceso Basado en Roles (RBAC) para restringir vistas y operaciones seg√∫n perfil (Administrador, Mesonero, Cocina/Barra, Cajero) [RF-02].
+- [x] **CH-M01-05 (Must Have):** Desarrollar interfaz y l√≥gica de gesti√≥n de cuentas de usuario y control expl√≠cito de cierre de sesi√≥n con validaci√≥n de comandas abiertas [RF-03, RF-05].
+- [x] **CH-M01-06 (Should Have):** Desarrollar m√≥dulo de registro, autorizaci√≥n y baja de terminales y dispositivos asignados por √°rea operativa [RF-04].
+- [x] **CH-M01-07 (Must Have):** Implementar respaldos autom√°ticos incrementales y copias completas diarias para garantizar RPO < 1 hora y RTO < 15 minutos [RNF-10].
 
 ---
 
-## MÛdulo 3: GestiÛn de Mesas, Reservas y Captura de Comandas (Fase 3)
+## M√≥dulo 2: Cat√°logo, Men√∫, Inventario de Insumos y Recetas (Fase 2)
 
-- [ ] **CH-M03-01 (Must Have):** Implementar administraciÛn y distribuciÛn fÌsica de mesas (n˙mero, sector/ambiente, capacidad, estado operativo) [RF-11].
-- [ ] **CH-M03-02 (Must Have):** Desarrollar ciclo de estados de mesa (Disponible, Reservada, Ocupada, Por cobrar) con bloqueo de apertura a mesas no disponibles [RF-12].
-- [ ] **CH-M03-03 (Must Have):** Desarrollar apertura y asignaciÛn de comanda asociada a mesas, n˙mero de comensales e identificaciÛn de cliente [RF-13].
-- [ ] **CH-M03-04 (Must Have):** Implementar control de acceso y custodia de comandas para restringir adiciones al mesonero creador o administrador [RF-14, RN-04].
-- [ ] **CH-M03-05 (Should Have):** Desarrollar reasignaciÛn, traslado o fusiÛn de comandas entre mesas con liberaciÛn de origen [RF-15].
-- [ ] **CH-M03-06 (Must Have):** Implementar adiciÛn de Ìtems a la comanda con cantidades, notas de preparaciÛn y guarniciones/modificadores [RF-16].
-- [ ] **CH-M03-07 (Must Have):** Desarrollar anulaciÛn o disminuciÛn de Ìtems con validaciÛn de estado previo (libre antes de enviar, requiere autorizaciÛn y motivo si est· en preparaciÛn/listo, con registro de merma) [RF-17].
-- [ ] **CH-M03-08 (Must Have):** Implementar captura de comandas y operaciÛn local en modo offline (IndexedDB) con sincronizaciÛn asÌncrona robusta y resoluciÛn de conflictos por timestamp [RNF-01, RNF-09].
-
----
-
-## MÛdulo 4: Despacho a Cocina y Barra - KDS (Fase 4)
-
-- [ ] **CH-M04-01 (Should Have):** Desarrollar parametrizaciÛn de ·reas de preparaciÛn (Cocina general / Barra) y asociaciÛn con categorÌas del men˙ [RF-18].
-- [ ] **CH-M04-02 (Must Have):** Implementar transmisiÛn y emisiÛn de comandas a despacho con divisiÛn autom·tica por destino y reserva temporal de insumos [RF-19].
-- [ ] **CH-M04-03 (Must Have):** Desarrollar pantallas KDS y colas de preparaciÛn cronolÛgicas para actualizaciÛn de estados (En PreparaciÛn, Listo para Servir) con notificaciÛn visual en sala [RF-20].
+- [x] **CH-M02-01 (Must Have):** Implementar la administraci√≥n de categor√≠as del men√∫ (crear, consultar, modificar, activar/desactivar) [RF-06].
+- [x] **CH-M02-02 (Must Have):** Desarrollar el registro y gesti√≥n de productos simples de venta directa con precio base y existencia inicial [RF-07].
+- [x] **CH-M02-03 (Must Have):** Desarrollar la administraci√≥n de productos compuestos (recetas) con desglose de insumos, cantidades y unidades de medida base [RF-08].
+- [x] **CH-M02-04 (Must Have):** Implementar control din√°mico de disponibilidad para inhabilitar visualmente productos agotados o sin insumos suficientes en comandas [RF-09, RN-05].
+- [x] **CH-M02-05 (Could Have):** Desarrollar configuraci√≥n de tarifas y promociones programadas por porcentaje o precio fijo con vigencia temporal [RF-10].
+- [ ] **CH-M02-06 (Must Have):** Desarrollar administraci√≥n de insumos y materias primas con unidades de base, unidad de compra y factor de conversi√≥n.
+- [x] **CH-M02-07 (Should Have):** Implementar registro de proveedores comerciales y directorio fiscal (RIF, raz√≥n social, contacto) [RF-26].
+- [x] **CH-M02-08 (Must Have):** Implementar registro de facturas de compra y entrada de inventario con actualizaci√≥n autom√°tica del costo promedio ponderado [RF-27].
+- [ ] **CH-M02-09 (Must Have):** Desarrollar deducci√≥n autom√°tica de existencias al pasar pedidos a En Preparaci√≥n o confirmaci√≥n directa [RF-28].
+- [x] **CH-M02-10 (Should Have):** Desarrollar ajustes manuales de inventario y registro obligatorio de mermas con motivos formales y auditor√≠a [RF-29].
 
 ---
 
-## MÛdulo 5: Turnos de Caja, Pagos Mixtos, IGTF y FacturaciÛn (Fase 5)
+## M√≥dulo 3: Gesti√≥n de Mesas, Reservas y Captura de Comandas (Fase 3)
 
-- [ ] **CH-M05-01 (Must Have):** Desarrollar apertura, arqueo y cierre de turnos de caja con control de fondo inicial en moneda local/divisas y c·lculo de sobrantes/faltantes [RF-34, RN-08].
-- [ ] **CH-M05-02 (Must Have):** Implementar generaciÛn y emisiÛn de precuenta detallada con subtotales, impuestos y cambio de estado de mesa a Por cobrar [RF-21].
-- [ ] **CH-M05-03 (Must Have):** Desarrollar motor de liquidaciÛn multimoneda, c·lculo de base imponible, IVA y recargo IGTF aplicable exclusivamente sobre pagos en divisas [RF-22, RN-02].
-- [ ] **CH-M05-04 (Must Have):** Implementar registro de cobros con mÈtodos mixtos (efectivo local/divisas, tarjetas, transferencias, pago mÛvil), validaciÛn de referencias y c·lculo/registro exacto de vuelto entregado [RF-23].
-- [ ] **CH-M05-05 (Must Have):** Desarrollar emisiÛn de comprobante administrativo de venta con correlativo ˙nico consecutivo, datos fiscales, cierre de comanda y liberaciÛn de mesa [RF-24, RN-03, RN-06, RN-07].
-- [ ] **CH-M05-06 (Must Have):** Implementar emisiÛn exclusiva por administrador de comprobantes de anulaciÛn / notas de ajuste con motivo, reversiÛn de caja y opciÛn de reintegraciÛn a inventario o merma [RF-35].
+> **Estado de la Fase 3.1 (solo backend):** especificada en `docs/specs/MODULO3_BACKEND_SPEC.md`. Las casillas de este m√≥dulo **no se marcan** hasta completar tambi√©n la Fase 3.2 (frontend PWA: mapa de mesas, IndexedDB y cola de sincronizaci√≥n). Alcance diferido: reservas formales (`reservations`) fuera de esta fase; KDS y deducci√≥n de stock en M4; precuenta fiscal y cobro en M5.
+
+- [ ] **CH-M03-01 (Must Have):** Implementar administraci√≥n y distribuci√≥n f√≠sica de mesas (n√∫mero, sector/ambiente, capacidad, estado operativo) [RF-11]. **Backend (Fase 3.1):** `GET/POST/PUT/DELETE /api/sectors` y `/api/tables`, `PATCH /api/tables/{id}/status`.
+- [ ] **CH-M03-02 (Must Have):** Desarrollar ciclo de estados de mesa (Disponible, Reservada, Ocupada, Por cobrar) con bloqueo de apertura a mesas no disponibles [RF-12]. **Backend (Fase 3.1):** estados `AVAILABLE`, `RESERVED`, `OCCUPIED`, `TO_BILL`; bloqueo en `POST /api/orders`.
+- [ ] **CH-M03-03 (Must Have):** Desarrollar apertura y asignaci√≥n de comanda asociada a mesas, n√∫mero de comensales e identificaci√≥n de cliente [RF-13]. **Backend (Fase 3.1):** `POST /api/orders` con `clientUuid` idempotente.
+- [ ] **CH-M03-04 (Must Have):** Implementar control de acceso y custodia de comandas para restringir adiciones al mesonero creador o administrador [RF-14, RN-04]. **Backend (Fase 3.1):** validaci√≥n de custodia con respuesta 403.
+- [ ] **CH-M03-05 (Should Have):** Desarrollar reasignaci√≥n, traslado o fusi√≥n de comandas entre mesas con liberaci√≥n de origen [RF-15]. **Backend (Fase 3.1):** `POST /api/orders/{id}/transfer` y `/merge`.
+- [ ] **CH-M03-06 (Must Have):** Implementar adici√≥n de √≠tems a la comanda con cantidades, notas de preparaci√≥n y guarniciones/modificadores [RF-16]. **Backend (Fase 3.1):** `POST /api/orders/{id}/items` con `item_modifiers`.
+- [ ] **CH-M03-07 (Must Have):** Desarrollar anulaci√≥n o disminuci√≥n de √≠tems con validaci√≥n de estado previo (libre antes de enviar, requiere autorizaci√≥n y motivo si est√° en preparaci√≥n/listo, con registro de merma) [RF-17]. **Backend (Fase 3.1):** `PATCH`/`DELETE /api/orders/{id}/items/{itemId}` con `authorizedByUserId`, `reason` e `isWaste`.
+- [ ] **CH-M03-08 (Must Have):** Implementar captura de comandas y operaci√≥n local en modo offline (IndexedDB) con sincronizaci√≥n as√≠ncrona robusta y resoluci√≥n de conflictos por timestamp [RNF-01, RNF-09]. **Backend (Fase 3.1):** `POST /api/orders/sync` con idempotencia por `clientUuid` y resoluci√≥n por `updatedAt` UTC. **Pendiente:** IndexedDB y cola offline en el cliente.
 
 ---
 
-## MÛdulo 6: ParametrizaciÛn, Reportes y ExportaciÛn (Fase 6)
+## M√≥dulo 4: Despacho a Cocina y Barra - KDS (Fase 4)
 
-- [ ] **CH-M06-01 (Must Have):** Desarrollar parametrizaciÛn de identidad del establecimiento (razÛn social, RIF, direcciÛn, logo) [RF-30].
-- [ ] **CH-M06-02 (Must Have):** Implementar configuraciÛn de tasas de cambio vigentes, alÌcuotas de IVA y porcentajes de recargo IGTF [RF-31].
-- [ ] **CH-M06-03 (Should Have):** Desarrollar generaciÛn de reportes operativos y balance de caja consolidados con filtros por fecha, cajero y turno [RF-32].
-- [ ] **CH-M06-04 (Should Have):** Implementar exportaciÛn de datos transaccionales (ventas, compras, anulaciones) a formatos est·ndar abiertos (.CSV y .XLSX) para auditorÌa externa [RF-33].
+- [ ] **CH-M04-01 (Should Have):** Desarrollar parametrizaci√≥n de √°reas de preparaci√≥n (Cocina general / Barra) y asociaci√≥n con categor√≠as del men√∫ [RF-18].
+- [ ] **CH-M04-02 (Must Have):** Implementar transmisi√≥n y emisi√≥n de comandas a despacho con divisi√≥n autom√°tica por destino y reserva temporal de insumos [RF-19].
+- [ ] **CH-M04-03 (Must Have):** Desarrollar pantallas KDS y colas de preparaci√≥n cronol√≥gicas para actualizaci√≥n de estados (En Preparaci√≥n, Listo para Servir) con notificaci√≥n visual en sala [RF-20].
+
+---
+
+## M√≥dulo 5: Turnos de Caja, Pagos Mixtos, IGTF y Facturaci√≥n (Fase 5)
+
+- [ ] **CH-M05-01 (Must Have):** Desarrollar apertura, arqueo y cierre de turnos de caja con control de fondo inicial en moneda local/divisas y c√°lculo de sobrantes/faltantes [RF-34, RN-08].
+- [ ] **CH-M05-02 (Must Have):** Implementar generaci√≥n y emisi√≥n de precuenta detallada con subtotales, impuestos y cambio de estado de mesa a Por cobrar [RF-21].
+- [ ] **CH-M05-03 (Must Have):** Desarrollar motor de liquidaci√≥n multimoneda, c√°lculo de base imponible, IVA y recargo IGTF aplicable exclusivamente sobre pagos en divisas [RF-22, RN-02].
+- [ ] **CH-M05-04 (Must Have):** Implementar registro de cobros con m√©todos mixtos (efectivo local/divisas, tarjetas, transferencias, pago m√≥vil), validaci√≥n de referencias y c√°lculo/registro exacto de vuelto entregado [RF-23].
+- [ ] **CH-M05-05 (Must Have):** Implementar emisi√≥n de comprobante administrativo de venta con correlativo √∫nico consecutivo, datos fiscales, cierre de comanda y liberaci√≥n de mesa [RF-24, RN-03, RN-06, RN-07].
+- [ ] **CH-M05-06 (Must Have):** Implementar emisi√≥n exclusiva por administrador de comprobantes de anulaci√≥n / notas de ajuste con motivo, reversi√≥n de caja y opci√≥n de reintegraci√≥n a inventario o merma [RF-35].
+
+---
+
+## M√≥dulo 6: Parametrizaci√≥n, Reportes y Exportaci√≥n (Fase 6)
+
+- [ ] **CH-M06-01 (Must Have):** Desarrollar parametrizaci√≥n de identidad del establecimiento (raz√≥n social, RIF, direcci√≥n, logo) [RF-30].
+- [ ] **CH-M06-02 (Must Have):** Implementar configuraci√≥n de tasas de cambio vigentes, al√≠cuotas de IVA y porcentajes de recargo IGTF [RF-31].
+- [ ] **CH-M06-03 (Should Have):** Desarrollar generaci√≥n de reportes operativos y balance de caja consolidados con filtros por fecha, cajero y turno [RF-32].
+- [ ] **CH-M06-04 (Should Have):** Implementar exportaci√≥n de datos transaccionales (ventas, compras, anulaciones) a formatos est√°ndar abiertos (.CSV y .XLSX) para auditor√≠a externa [RF-33].
 
 ---
 
 ## Resumen de Cobertura MoSCoW
 
-| Prioridad | Cantidad de Õtems del Checklist | Porcentaje Estimado |
+| Prioridad | Cantidad de √çtems del Checklist | Porcentaje Estimado |
 | :--- | :--- | :--- |
 | **Must Have (Alta)** | 35 | ~78% |
 | **Should Have (Media)** | 9 | ~20% |

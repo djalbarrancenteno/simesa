@@ -9,5 +9,5 @@ import java.util.Optional;
 @Repository
 public interface FacturaVentaRepository extends JpaRepository<FacturaVenta, Integer> {
     Optional<FacturaVenta> findByNumeroControl(String numeroControl);
-    Optional<FacturaVenta> findByComandaIdComanda(Integer idComanda);
+    Optional<FacturaVenta> findByOrderId(Integer id);
 }

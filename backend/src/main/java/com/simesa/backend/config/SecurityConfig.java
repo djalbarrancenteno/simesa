@@ -91,7 +91,7 @@ public class SecurityConfig {
         // Expandir el rango 192.168.x.x a una lista flexible:
         // Permitimos cualquier origen que coincida con 192.168.*
         configuration.setAllowedOrigins(origins);
-        configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS"));
+        configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"));
         configuration.setAllowedHeaders(List.of("Authorization", "Content-Type"));
         // Permitir también credentials para endpoints que requieran auth
         configuration.setAllowCredentials(true);

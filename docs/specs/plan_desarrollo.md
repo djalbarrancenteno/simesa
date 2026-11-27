@@ -65,6 +65,7 @@ El desarrollo del sistema se organiza en **6 módulos funcionales**, estructurad
   - **CH-M03-08 (Must Have):** Captura de comandas y operación local en modo offline (IndexedDB) con sincronización asíncrona robusta y resolución de conflictos por timestamp [RNF-01, RNF-09].
 - **Reglas de Negocio Asociadas:** RN-01, RN-04, RN-05, RN-06.
 - **Pantallas de Referencia:** `2-1.PantallaAtencion-Mesas.png`.
+- **Nota de alcance Fase 3.1 (solo backend):** la especificación técnica de backend de este módulo está en `docs/specs/MODULO3_BACKEND_SPEC.md`. La fase 3.1 cubre entidades, enumeraciones, contrato REST, custodia (RN-04), unicidad de cuenta por mesa (RN-06), anulación con autorización y merma (RF-17) y sincronización offline idempotente por `clientUuid` con resolución por `updatedAt` UTC. Quedan para la Fase 3.2 el mapa de mesas, IndexedDB y la cola de sincronización en la PWA; para M4 el KDS y la deducción de stock por receta; para M5 la precuenta fiscal y el cobro. Las reservas formales (`reservations`) quedan fuera de alcance y solo se admite marcar una mesa como `RESERVED` manualmente.
 
 ---
 

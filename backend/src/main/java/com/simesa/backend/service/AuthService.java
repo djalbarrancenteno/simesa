@@ -7,7 +7,8 @@ import com.simesa.backend.dto.MessageResponse;
 import com.simesa.backend.dto.SessionResponse;
 import com.simesa.backend.exception.ApiException;
 import com.simesa.backend.model.User;
-import com.simesa.backend.repository.ComandaRepository;
+import com.simesa.backend.model.enums.OrderStatus;
+import com.simesa.backend.repository.CustomerOrderRepository;
 import com.simesa.backend.repository.UserRepository;
 import com.simesa.backend.security.JwtService;
 import org.springframework.http.HttpStatus;
@@ -18,6 +19,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -42,16 +44,16 @@ public class AuthService {
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
-    private final ComandaRepository comandaRepository;
+    private final CustomerOrderRepository orderRepository;
 
     public AuthService(UserRepository userRepository,
                        PasswordEncoder passwordEncoder,
                        JwtService jwtService,
-                       ComandaRepository comandaRepository) {
+                       CustomerOrderRepository orderRepository) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtService = jwtService;
-        this.comandaRepository = comandaRepository;
+        this.orderRepository = orderRepository;
     }
 
     /**
@@ -82,7 +84,7 @@ public class AuthService {
 
     /**
      * Estado de la sesión: usuario autenticado + cantidad de comandas abiertas (RF-05).
-     * Una comanda cuenta como abierta si su estado es {@code Abierta} o {@code Enviada}.
+     * Una comanda cuenta como abierta si su estado es {@code OPEN} o {@code SENT}.
      *
      * @param username nombre de usuario extraído del token JWT
      * @throws ApiException 401 si el usuario del token ya no existe
@@ -92,28 +94,27 @@ public class AuthService {
         User user = userRepository.findByUsername(username)
                 .orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "Sesión inválida"));
 
-        long openOrders =
-                comandaRepository.findByMesoneroIdUsuarioAndEstadoComanda(user.getId(), "Abierta").size()
-                + comandaRepository.findByMesoneroIdUsuarioAndEstadoComanda(user.getId(), "Enviada").size();
+        long openOrders = orderRepository.countByUserIdAndStatusIn(user.getId(),
+                List.of(OrderStatus.OPEN, OrderStatus.SENT));
 
         return new SessionResponse(AuthUserResponse.from(user), openOrders);
     }
 
     /**
      * Verifica si el usuario puede cerrar sesión (CH-M01-05).
-     * Impide el cierre si el usuario tiene commandas abiertas (Abierta o Enviada).
+     * Impide el cierre si el usuario tiene comandas abiertas o enviadas.
      *
      * @param userId identificador del usuario
-     * @return true si puede logout (sin commandas abiertas)
-     * @throws ApiException 409 si tiene commandas abiertas
+     * @return true si puede logout (sin comandas abiertas)
+     * @throws ApiException 409 si tiene comandas abiertas
      */
     @Transactional(readOnly = true)
     public boolean canUserLogout(Integer userId) {
-        long openOrders = comandaRepository.countByMesoneroIdUsuarioAndEstadoComandaIn(userId,
-                java.util.List.of("Abierta", "Enviada"));
+        long openOrders = orderRepository.countByUserIdAndStatusIn(userId,
+                List.of(OrderStatus.OPEN, OrderStatus.SENT));
         if (openOrders > 0) {
             throw new ApiException(HttpStatus.CONFLICT,
-                    "No se puede cerrar sesión: el usuario tiene " + openOrders + " comandas abientes/Enviada(s)");
+                    "No se puede cerrar sesión: el usuario tiene " + openOrders + " comandas abiertas o enviadas");
         }
         return true;
     }

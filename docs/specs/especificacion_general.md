@@ -50,6 +50,8 @@ A partir del modelo relacional y entidad-relación del sistema, las entidades pr
 - **`order_items`**: `id`, `order_id` (FK), `product_id` (FK), `quantity`, `unit_price`, `status` (Pendiente, En Preparación, Listo para Servir, Entregado, Anulado), `notes`, `destination_area` (Cocina, Barra).
 - **`item_modifiers`**: `id`, `order_item_id` (FK), `modifier_name`, `additional_cost`.
 
+> **Nota de implementación (Módulo 3):** los estados de `tables`, `orders` y `order_items` se persisten y serializan como **códigos en inglés en mayúsculas** (`AVAILABLE`, `RESERVED`, `OCCUPIED`, `TO_BILL` / `OPEN`, `SENT`, `PREBILL`, `PAID`, `CANCELLED` / `PENDING`, `PREPARING`, `READY`, `DELIVERED`, `CANCELLED`), con la etiqueta en español expuesta en `statusLabel`. La tabla de equivalencia y las reglas de serialización están en `docs/specs/diccionario_datos.md` §5.6, y el contrato de backend en `docs/specs/MODULO3_BACKEND_SPEC.md`. La entidad `reservations` queda fuera del alcance de la Fase 3.1.
+
 ### 2.5 Facturación, Pagos, IGTF y Caja (`cash_shifts`, `invoices`, `invoice_details`, `payments`, `void_invoices`, `system_config`)
 - **`cash_shifts`**: `id`, `user_id` (FK Cajero), `opened_at`, `closed_at`, `initial_cash_lcu`, `initial_cash_fc`, `final_counted_cash`, `status` (Abierto, Cerrado).
 - **`invoices`**: `id`, `order_id` (FK), `cash_shift_id` (FK), `sequential_number` (único consecutivo), `emission_date`, `subtotal`, `tax_amount` (IVA), `igtf_amount`, `total_amount`, `client_name`, `client_tax_id`.
