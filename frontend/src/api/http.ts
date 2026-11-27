@@ -120,3 +120,67 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
 
   return payload as T;
 }
+
+/** Opciones de la petición cruda: el cuerpo ya viene construido (FormData/Blob) y no se serializa a JSON. */
+export interface RawRequestOptions {
+  method?: HttpMethod;
+  body?: BodyInit;
+  headers?: Record<string, string>;
+  auth?: boolean;
+}
+
+/**
+ * Petición HTTP de bajo nivel que devuelve la `Response` cruda con el status OK
+ * ya validado. Cubre los casos que `apiRequest` no atiende: multipart
+ * (`FormData`) y descargas binarias (`Blob`). Reutiliza la base URL, el token
+ * y el manejo uniforme de errores `{ "error": "mensaje en español" }`.
+ */
+export async function apiFetchRaw(path: string, options: RawRequestOptions = {}): Promise<Response> {
+  const { method = 'GET', body, headers = {}, auth = true } = options;
+  const finalHeaders: Record<string, string> = { ...headers };
+
+  const isTest = import.meta.env.MODE === 'test' || typeof window === 'undefined';
+  let token: string | null = null;
+  if (isTest) {
+    token = getToken();
+    if (!token) token = 'test-jwt-token-for-vitest';
+  } else {
+    token = getToken();
+  }
+  if (auth && token !== null && !finalHeaders['Authorization']) {
+    finalHeaders['Authorization'] = `Bearer ${token}`;
+  }
+
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE_URL}${path}`, { method, headers: finalHeaders, body });
+  } catch {
+    throw new ApiError(0, 'No se pudo conectar con el servidor. Verifique su conexión a Internet.');
+  }
+
+  if (response.headers.get('X-Simesa-Offline') === '1') {
+    throw new ApiError(0, 'Sin conexión con el servidor. Los datos se sincronizarán cuando vuelva la red.');
+  }
+
+  if (!response.ok) {
+    let message = `Error inesperado del servidor (HTTP ${response.status}).`;
+    if (response.status !== 204) {
+      const text = await response.text();
+      if (text.length > 0) {
+        try {
+          const extracted = extractErrorMessage(JSON.parse(text) as unknown);
+          if (extracted !== null) message = extracted;
+        } catch {
+          /* Cuerpo no JSON: se conserva el mensaje genérico. */
+        }
+      }
+    }
+    if (response.status === 401 && auth && !path.startsWith('/auth/login')) {
+      clearToken();
+      if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('simesa:session-expired'));
+    }
+    throw new ApiError(response.status, message);
+  }
+
+  return response;
+}

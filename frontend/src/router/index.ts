@@ -19,6 +19,8 @@ import { renderComanda } from '../views/comanda';
 import { renderKds } from '../views/kds';
 import { renderCaja } from '../views/caja';
 import { renderAreasPreparacion } from '../views/areas-preparacion';
+import { renderReportes } from '../views/reportes';
+import { renderConfiguracion } from '../views/configuracion';
 import { buildShell } from '../views/shell';
 import { updateNetworkIndicators } from '../ui/dom';
 
@@ -79,6 +81,8 @@ const routes: Record<string, RouteDef> = {
     roles: ['admin', 'cashier'],
     render: (content, params) => renderCaja(content, params),
   },
+  reportes: { section: 'reportes', roles: ['admin'], render: (content) => renderReportes(content) },
+  configuracion: { section: 'configuracion', roles: ['admin'], render: (content) => renderConfiguracion(content) },
 };
 
 interface ParsedRoute {

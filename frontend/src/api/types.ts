@@ -845,3 +845,116 @@ export interface SystemConfigRequest {
   ivaPercentage: number;
   igtfPercentage: number;
 }
+
+/* --------------------- Módulo 6: Reportes, Exportación y Parametrización --------------------- */
+
+/** Filtros combinables (AND) de reportes y exportación (§9 del contrato). Fechas ISO AAAA-MM-DD inclusivas en UTC. */
+export interface ReportFilters {
+  from?: string;
+  to?: string;
+  userId?: number;
+  cashShiftId?: number;
+}
+
+/** Totales consolidados del balance de caja (§4.1 spec M6); contado y diferencia solo suman turnos CLOSED. */
+export interface CashBalanceTotalsDto {
+  invoicesCount: number;
+  voidedInvoicesCount: number;
+  subtotalLcu: number;
+  taxLcu: number;
+  igtfLcu: number;
+  salesLcu: number;
+  cashPaidLcu: number;
+  cashPaidFc: number;
+  changeGivenLcu: number;
+  changeGivenFc: number;
+  electronicLcu: number;
+  expectedCashLcu: number;
+  expectedCashFc: number;
+  finalCountedCashLcu: number | null;
+  differenceLcu: number | null;
+}
+
+/** Fila por turno del balance de caja; `summary` es exactamente el cálculo de M5. */
+export interface CashBalanceShiftRowDto {
+  id: number;
+  userId: number;
+  cashierName: string;
+  openedAt: string;
+  closedAt: string | null;
+  status: CashShiftStatus;
+  statusLabel: string;
+  initialCashLcu: number;
+  initialCashFc: number;
+  summary: CashShiftSummaryDto;
+}
+
+/** Respuesta de GET /reports/cash-balance (RF-32), filas ordenadas openedAt ASC. */
+export interface CashBalanceReportDto {
+  from: string | null;
+  to: string | null;
+  userId: number | null;
+  cashShiftId: number | null;
+  shiftsCount: number;
+  totals: CashBalanceTotalsDto;
+  shifts: CashBalanceShiftRowDto[];
+}
+
+/** Totales de ventas (facturas NO anuladas) del reporte operativo; montos sellados por el backend. */
+export interface SalesTotalsDto {
+  invoicesCount: number;
+  subtotalLcu: number;
+  taxLcu: number;
+  igtfLcu: number;
+  totalLcu: number;
+}
+
+/** Totales de anulaciones del reporte operativo con conteo por acción de inventario. */
+export interface VoidsTotalsDto {
+  voidedInvoicesCount: number;
+  voidedTotalLcu: number;
+  reintegratedCount: number;
+  wasteCount: number;
+}
+
+/** Fila por método de pago (solo métodos con al menos una transacción, orden del catálogo). */
+export interface PaymentMethodBreakdownDto {
+  paymentMethod: PaymentMethod;
+  paymentMethodLabel: string;
+  transactionsCount: number;
+  amountPaidLcu: number;
+  amountPaidFc: number;
+  changeGivenLcu: number;
+  changeGivenFc: number;
+}
+
+/** Totales de compras del reporte operativo (solo aplica el rango de fechas, §11.7). */
+export interface PurchasesTotalsDto {
+  invoicesCount: number;
+  totalLcu: number;
+}
+
+/** Respuesta de GET /reports/operations (RF-32). */
+export interface OperationsReportDto {
+  from: string | null;
+  to: string | null;
+  userId: number | null;
+  cashShiftId: number | null;
+  sales: SalesTotalsDto;
+  voids: VoidsTotalsDto;
+  paymentsByMethod: PaymentMethodBreakdownDto[];
+  purchases: PurchasesTotalsDto;
+}
+
+/** Datasets de exportación (códigos en inglés; el filename que devuelve el backend va en español). */
+export type ExportDataset = 'sales' | 'purchases' | 'voids';
+
+/** Formatos de exportación soportados (csv es el default del backend). */
+export type ExportFormat = 'csv' | 'xlsx';
+
+/** Archivo descargado por GET /exports/{dataset} (RF-33) con su filename original. */
+export interface ExportFileDto {
+  blob: Blob;
+  filename: string;
+  contentType: string;
+}

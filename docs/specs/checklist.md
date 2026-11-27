@@ -84,12 +84,12 @@ Los elementos están clasificados según la metodología **MoSCoW** (Must Have, 
 
 ## Módulo 6: Parametrización, Reportes y Exportación (Fase 6)
 
-> **Estado de la Fase 6.1 (solo backend):** especificada e implementada en docs/specs/MODULO6_BACKEND_SPEC.md. Las casillas de este módulo NO se marcan hasta completar también la Fase 6.2 (frontend PWA: pantalla de configuración, reportes y exportación). En 6.1 se cierra el backend de CH-M06-01..04: carga/descarga de logotipo (RF-30), CRUD de tasas y alícuotas ya existente de M5 (RF-31), reportes operativos y balance de caja consolidado (RF-32) y exportación .CSV/.XLSX (RF-33).
+> **Estado del Módulo 6 (Fases 6.1 y 6.2, cerrado el 27-11-2026):** el backend de CH-M06-01..04 se cerró en la Fase 6.1 (tag `checkpoint-module6-backend`). La Fase 6.2 cerró la UI PWA: vista de Reportes y Exportación (`#/reportes`, admin), panel de Configuración con carga/previsualización del logotipo (`#/configuracion`, admin), clientes API (`api/reports.ts`, `api/exports.ts`, `api/systemConfig.ts` + `apiFetchRaw`) y pruebas de integración Vitest contra el backend real levantado en `0.0.0.0:8080`. Cierre verificado: `npx tsc --noEmit` 0 errores, `npm run build` OK, `npx vitest run` 100 % verde (127 tests: 107 previas + 20 nuevas). Tag de cierre: `checkpoint-module6-ok`.
 
-- [ ] **CH-M06-01 (Must Have):** Desarrollar parametrización de identidad del establecimiento (razón social, RIF, dirección, logo) [RF-30].
-- [ ] **CH-M06-02 (Must Have):** Implementar configuración de tasas de cambio vigentes, alícuotas de IVA y porcentajes de recargo IGTF [RF-31].
-- [ ] **CH-M06-03 (Should Have):** Desarrollar generación de reportes operativos y balance de caja consolidados con filtros por fecha, cajero y turno [RF-32].
-- [ ] **CH-M06-04 (Should Have):** Implementar exportación de datos transaccionales (ventas, compras, anulaciones) a formatos estándar abiertos (.CSV y .XLSX) para auditoría externa [RF-33].
+- [x] **CH-M06-01 (Must Have):** Desarrollar parametrización de identidad del establecimiento (razón social, RIF, dirección, logo) [RF-30].
+- [x] **CH-M06-02 (Must Have):** Implementar configuración de tasas de cambio vigentes, alícuotas de IVA y porcentajes de recargo IGTF [RF-31].
+- [x] **CH-M06-03 (Should Have):** Desarrollar generación de reportes operativos y balance de caja consolidados con filtros por fecha, cajero y turno [RF-32].
+- [x] **CH-M06-04 (Should Have):** Implementar exportación de datos transaccionales (ventas, compras, anulaciones) a formatos estándar abiertos (.CSV y .XLSX) para auditoría externa [RF-33].
 
 ---
 

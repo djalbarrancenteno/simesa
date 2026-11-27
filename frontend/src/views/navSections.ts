@@ -68,4 +68,20 @@ export const NAV_SECTIONS: readonly NavSection[] = [
     status: 'available',
     description: 'Turnos de caja, cobros multimoneda y facturación (Módulo 5).',
   },
+  {
+    section: 'reportes',
+    label: 'Reportes',
+    href: '#/reportes',
+    roles: ['admin'],
+    status: 'available',
+    description: 'Balance de caja, reporte operativo y exportación CSV/XLSX (Módulo 6).',
+  },
+  {
+    section: 'configuracion',
+    label: 'Configuración',
+    href: '#/configuracion',
+    roles: ['admin'],
+    status: 'available',
+    description: 'Identidad fiscal, tasa BCV, IVA/IGTF y logotipo institucional (Módulo 6).',
+  },
 ];
