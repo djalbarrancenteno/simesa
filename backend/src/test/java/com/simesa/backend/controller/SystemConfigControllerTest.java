@@ -20,12 +20,15 @@ import java.util.Set;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
  * Pruebas unitarias para SystemConfigController (§9.4), sin MockMvc: 200 GET/PUT,
  * 404 sin fila y literales 400 de §4.7.2 (validación del DTO sin contexto Spring).
+ * (H-03, Fase 7.1 §5.2) La descarga del logotipo expone
+ * {@code X-Content-Type-Options: nosniff}.
  */
 @ExtendWith(MockitoExtension.class)
 class SystemConfigControllerTest {
@@ -160,20 +163,20 @@ class SystemConfigControllerTest {
     }
 
     @Test
-    @DisplayName("POST /logo propaga el 400 con el literal de validación")
+    @DisplayName("POST /logo propaga el 400 con el literal de magic bytes (H-03)")
     void testUploadLogoPropagates400() {
         MultipartFile file = org.mockito.Mockito.mock(MultipartFile.class);
         when(systemConfigService.uploadLogo(file))
-                .thenThrow(ApiException.badRequest("El logotipo debe ser un archivo PNG o JPG"));
+                .thenThrow(ApiException.badRequest("El archivo debe ser una imagen PNG, JPG o WEBP válida"));
 
         ApiException ex = assertThrows(ApiException.class, () -> systemConfigController.uploadLogo(file));
 
         assertEquals(400, ex.getStatus().value());
-        assertEquals("El logotipo debe ser un archivo PNG o JPG", ex.getMessage());
+        assertEquals("El archivo debe ser una imagen PNG, JPG o WEBP válida", ex.getMessage());
     }
 
     @Test
-    @DisplayName("GET /logo devuelve los bytes crudos con Content-Type de imagen")
+    @DisplayName("GET /logo devuelve los bytes crudos con Content-Type de imagen y nosniff (H-03)")
     void testGetLogoReturnsBytes() {
         when(systemConfigService.getLogo())
                 .thenReturn(new SystemConfigService.LogoFile(new byte[]{1, 2, 3}, "image/png"));
@@ -182,5 +185,20 @@ class SystemConfigControllerTest {
 
         assertEquals(200, entity.getStatusCode().value());
         assertEquals(MediaType.IMAGE_PNG, entity.getHeaders().getContentType());
+        // (H-03, Fase 7.1 §5.2) Cabecera de seguridad contra sniffing de contenido.
+        assertEquals("nosniff", entity.getHeaders().getFirst("X-Content-Type-Options"));
         assertArrayEquals(new byte[]{1, 2, 3}, entity.getBody());
-    }}
+    }
+
+    @Test
+    @DisplayName("GET /logo sin logo configurado propaga 404")
+    void testGetLogoWithoutConfiguredLogo() {
+        when(systemConfigService.getLogo())
+                .thenThrow(ApiException.notFound("El logotipo no está configurado"));
+
+        ApiException ex = assertThrows(ApiException.class, () -> systemConfigController.getLogo());
+
+        assertEquals(404, ex.getStatus().value());
+        assertEquals("El logotipo no está configurado", ex.getMessage());
+    }
+}

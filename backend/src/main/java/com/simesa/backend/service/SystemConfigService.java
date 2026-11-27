@@ -17,6 +17,7 @@ import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -31,9 +32,16 @@ import java.util.Set;
  * leen la tasa/alícuotas vigentes; las facturas emitidas no se recalculan (RN-07).
  * <p>
  * Logotipo (M6): el archivo se guarda como {@code logo.<ext>} (nombre fijo generado
- * por el servidor, nunca el del cliente: evita path traversal), lista blanca de
- * extensiones PNG/JPG, límite 2 MiB, y {@code logoPath} se fija a la URL canónica
- * {@code /api/system-config/logo} (§11.5 del spec M6).
+ * por el servidor, nunca el del cliente: evita path traversal), límite 2 MiB, y
+ * {@code logoPath} se fija a la URL canónica {@code /api/system-config/logo}
+ * (§11.5 del spec M6).
+ * <p>
+ * (H-03, Fase 7.1 §5.2 — cierra M6 §12.3) El formato se valida por <b>magic bytes</b>
+ * del contenido — PNG {@code 89 50 4E 47 0D 0A 1A 0A}, JPEG {@code FF D8 FF} y WEBP
+ * {@code RIFF…WEBP} en offset 8 — y prevalece sobre el nombre/extensión del cliente:
+ * la extensión física del archivo almacenado y el Content-Type servido por {@code GET}
+ * se derivan SIEMPRE del formato detectado. La lista blanca se amplía de PNG/JPG a
+ * PNG/JPG/WEBP (ratificado por el usuario 27-11-2026).
  */
 @Service
 public class SystemConfigService {
@@ -44,11 +52,20 @@ public class SystemConfigService {
     /** Límite del logotipo: 2 MiB = 2.097.152 bytes (§4.3.1). */
     private static final long MAX_LOGO_BYTES = 2L * 1024 * 1024;
 
-    /** Extensiones permitidas (case-insensitive), §4.3.1. */
-    private static final Set<String> ALLOWED_EXTENSIONS = Set.of("png", "jpg", "jpeg");
+    /** Formatos de imagen aceptados por magic bytes (H-03): png, jpeg, webp. */
+    private static final Set<String> DETECTED_FORMATS = Set.of("png", "jpeg", "webp");
 
-    /** Extensiones buscadas al descargar (orden de resolución). */
-    private static final List<String> LOGO_EXTENSIONS = List.of("png", "jpeg", "jpg");
+    /** Content-Type servido por {@code GET} para cada formato detectado (H-03, §5.2). */
+    private static final Map<String, String> CONTENT_TYPES = Map.of(
+            "png", "image/png",
+            "jpeg", "image/jpeg",
+            "webp", "image/webp");
+
+    /**
+     * Extensiones buscadas al descargar (orden de resolución). Incluye {@code jpg}
+     * por compatibilidad con logotipos almacenados por la versión M6 original.
+     */
+    private static final List<String> LOGO_EXTENSIONS = List.of("png", "jpeg", "webp", "jpg");
 
     private final SystemConfigRepository systemConfigRepository;
 
@@ -92,34 +109,40 @@ public class SystemConfigService {
     }
 
     /**
-     * Carga del logotipo (RF-30, §4.3.1): validaciones en orden (primera falla gana) —
-     * archivo presente, extensión en lista blanca, tamaño ≤ 2 MiB, fila 1 existente —;
-     * guarda {@code logo.<ext>} en {@code simesa.uploads.dir} (sobrescribe y elimina el
-     * anterior si cambió de extensión) y fija el {@code logoPath} canónico.
+     * Carga del logotipo (RF-30, §4.3.1; H-03 Fase 7.1 §5.2): validaciones en orden
+     * (primera falla gana) — archivo presente, tamaño ≤ 2 MiB, fila 1 existente,
+     * magic bytes PNG/JPEG/WEBP (el contenido manda sobre el nombre/extensión) —;
+     * guarda {@code logo.<ext-detected>} en {@code simesa.uploads.dir} (sobrescribe y
+     * elimina el anterior si cambió de extensión) y fija el {@code logoPath} canónico.
      */
     @Transactional
     public SystemConfigResponse uploadLogo(MultipartFile file) {
         if (file == null || file.isEmpty()) {
             throw ApiException.badRequest("El archivo del logotipo es obligatorio");
         }
-        String extension = extractExtension(file.getOriginalFilename());
-        if (extension == null || !ALLOWED_EXTENSIONS.contains(extension)) {
-            throw ApiException.badRequest("El logotipo debe ser un archivo PNG o JPG");
-        }
         if (file.getSize() > MAX_LOGO_BYTES) {
             throw ApiException.badRequest("El logotipo no puede exceder 2 MB");
         }
         SystemConfig config = requireConfig();
-        storeLogoFile(file, extension);
+        byte[] content = readLogoBytes(file);
+        // (H-03) Validación por contenido: un archivo renombrado con otra extensión se
+        // acepta o rechaza según sus magic bytes, nunca según el nombre del cliente.
+        String format = detectImageFormat(content);
+        if (format == null || !DETECTED_FORMATS.contains(format)) {
+            throw ApiException.badRequest("El archivo debe ser una imagen PNG, JPG o WEBP válida");
+        }
+        storeLogoFile(content, format);
         config.setLogoPath(CANONICAL_LOGO_PATH);
         config.setSyncStatus("SYNCED");
         return SystemConfigResponse.from(systemConfigRepository.save(config));
     }
 
     /**
-     * Descarga del logotipo (RF-30, §4.3.2): bytes crudos con Content-Type según la
-     * extensión física del archivo; 404 "El logotipo no está configurado" si
-     * {@code logoPath} es nulo o el archivo no existe.
+     * Descarga del logotipo (RF-30, §4.3.2): bytes crudos con Content-Type derivado
+     * de los magic bytes del contenido (H-03: prevalece el contenido sobre la
+     * extensión; fallback a la extensión física del archivo para logos legacy);
+     * 404 "El logotipo no está configurado" si {@code logoPath} es nulo o el
+     * archivo no existe.
      */
     @Transactional(readOnly = true)
     public LogoFile getLogo() {
@@ -131,26 +154,78 @@ public class SystemConfigService {
         if (stored == null) {
             throw ApiException.notFound("El logotipo no está configurado");
         }
-        String contentType = stored.getFileName().toString().endsWith(".png")
-                ? "image/png"
-                : "image/jpeg";
+        byte[] content;
         try {
-            return new LogoFile(Files.readAllBytes(stored), contentType);
+            content = Files.readAllBytes(stored);
         } catch (IOException e) {
             throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "No se pudo leer el logotipo");
         }
+        // (H-03) El Content-Type se resuelve por contenido; si los bytes no corresponden
+        // a un formato conocido (p. ej. un logo legacy escrito por la versión M6), se
+        // conserva el mapeo por extensión física del archivo almacenado.
+        String format = detectImageFormat(content);
+        String contentType = format != null ? CONTENT_TYPES.get(format) : contentTypeByExtension(stored);
+        return new LogoFile(content, contentType);
     }
 
     // -------------------------------------------------------------------------
-    // Ayudantes del logotipo (§4.3)
+    // Ayudantes del logotipo (§4.3 / H-03)
     // -------------------------------------------------------------------------
 
-    /** Escribe {@code logo.<ext>} y elimina el logo anterior con otra extensión. */
-    private void storeLogoFile(MultipartFile file, String extension) {
+    /** Lee los bytes del multipart (500 uniforme ante fallo de E/S). */
+    private byte[] readLogoBytes(MultipartFile file) {
+        try {
+            return file.getBytes();
+        } catch (IOException e) {
+            throw new UncheckedIOException("No se pudo leer el logotipo", e);
+        }
+    }
+
+    /**
+     * Detecta el formato real del contenido por magic bytes (H-03, §5.2):
+     * PNG {@code 89 50 4E 47 0D 0A 1A 0A}; JPEG {@code FF D8 FF}; WEBP {@code "RIFF"}
+     * + {@code "WEBP"} en offset 8. Devuelve {@code png}, {@code jpeg}, {@code webp}
+     * o {@code null} si el contenido no corresponde a un formato aceptado.
+     */
+    String detectImageFormat(byte[] bytes) {
+        if (bytes == null) {
+            return null;
+        }
+        if (bytes.length >= 8
+                && (bytes[0] & 0xFF) == 0x89 && bytes[1] == 'P' && bytes[2] == 'N' && bytes[3] == 'G'
+                && bytes[4] == 0x0D && bytes[5] == 0x0A && bytes[6] == 0x1A && bytes[7] == 0x0A) {
+            return "png";
+        }
+        if (bytes.length >= 3
+                && (bytes[0] & 0xFF) == 0xFF && (bytes[1] & 0xFF) == 0xD8 && (bytes[2] & 0xFF) == 0xFF) {
+            return "jpeg";
+        }
+        if (bytes.length >= 12
+                && bytes[0] == 'R' && bytes[1] == 'I' && bytes[2] == 'F' && bytes[3] == 'F'
+                && bytes[8] == 'W' && bytes[9] == 'E' && bytes[10] == 'B' && bytes[11] == 'P') {
+            return "webp";
+        }
+        return null;
+    }
+
+    /** Content-Type por extensión física del archivo almacenado (fallback legacy). */
+    private String contentTypeByExtension(Path stored) {
+        String name = stored.getFileName().toString();
+        if (name.endsWith(".png")) {
+            return "image/png";
+        }
+        if (name.endsWith(".webp")) {
+            return "image/webp";
+        }
+        return "image/jpeg";
+    }
+
+    /** Escribe {@code logo.<formato-detectado>} y elimina el logo anterior con otra extensión. */
+    private void storeLogoFile(byte[] content, String format) {
         try {
             Path uploads = Path.of(uploadsDir);
             Files.createDirectories(uploads);
-            String targetName = "logo." + extension;
+            String targetName = "logo." + format;
             try (DirectoryStream<Path> existing = Files.newDirectoryStream(uploads, "logo.*")) {
                 for (Path previous : existing) {
                     if (!previous.getFileName().toString().equals(targetName)) {
@@ -158,13 +233,13 @@ public class SystemConfigService {
                     }
                 }
             }
-            Files.write(uploads.resolve(targetName), file.getBytes());
+            Files.write(uploads.resolve(targetName), content);
         } catch (IOException e) {
             throw new UncheckedIOException("No se pudo guardar el logotipo", e);
         }
     }
 
-    /** Localiza el logotipo almacenado ({@code logo.png}/{@code logo.jpeg}/{@code logo.jpg}). */
+    /** Localiza el logotipo almacenado ({@code logo.png}/{@code logo.jpeg}/{@code logo.webp}/{@code logo.jpg}). */
     private Path findStoredLogo() {
         for (String extension : LOGO_EXTENSIONS) {
             Path candidate = Path.of(uploadsDir, "logo." + extension);
@@ -173,18 +248,6 @@ public class SystemConfigService {
             }
         }
         return null;
-    }
-
-    /** Extensión del nombre original, en minúsculas; {@code null} si no tiene. */
-    private String extractExtension(String originalFilename) {
-        if (originalFilename == null) {
-            return null;
-        }
-        int dot = originalFilename.lastIndexOf('.');
-        if (dot < 0 || dot == originalFilename.length() - 1) {
-            return null;
-        }
-        return originalFilename.substring(dot + 1).toLowerCase();
     }
 
     private SystemConfig requireConfig() {

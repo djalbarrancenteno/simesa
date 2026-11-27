@@ -1,13 +1,15 @@
 # Diccionario de Datos del Sistema PWA de Restaurantes (SIMESA)
 
 **Estándar de Referencia:** IEEE 830 / IEEE 1016 / ISO/IEC/IEEE 29148  
-**Versión:** 1.2  
+**Versión:** 1.3  
 **Fecha:** Noviembre 2026  
 **Documento Base:** Especificación Técnica Consolidada (`docs/specs/especificacion_general.md`), Plan de Desarrollo (`docs/specs/plan_desarrollo.md`), Especificación de Backend del Módulo 3 (`docs/specs/MODULO3_BACKEND_SPEC.md`) y Especificación de Backend del Módulo 4 (`docs/specs/MODULO4_BACKEND_SPEC.md`).
 
 > **Cambios de la versión 1.1 (Módulo 3):** los estados de `tables`, `orders` y `order_items` se persisten como **códigos en inglés en mayúsculas** (con equivalencia en español documentada en §5.6); `orders` incorpora `client_uuid`; `order_items` incorpora `client_uuid` y las columnas de anulación/merma exigidas por RF-17; se documenta el tratamiento del identificador reservado `tables`.
 
 > **Cambios de la versión 1.2 (Módulo 4):** nuevas tablas `preparation_areas` (§5.7) y `supply_reservations` (§5.8); nuevas columnas `categories.destination_area` (§3.1) y `orders.sent_at` (§5.3); las áreas de preparación se referencian **por nombre** (String) desde categorías, productos e ítems, sin FK (§5.7).
+
+> **Cambios de la versión 1.3 (Módulo 7):** nueva tabla `reservations` (§8.1) con la enumeración `ReservationStatus` (códigos en inglés, patrón §5.6); el alcance diferido del Módulo 3 para reservas formales queda cerrado (ver §7).
 
 ---
 
@@ -458,5 +460,27 @@ Los estados se **persisten y serializan en JSON como códigos en inglés y mayú
    - **RN-08:** Todo proceso de inserción en `invoices` y `payments` exige la existencia de un registro previo en `cash_shifts` con `status = 'OPEN'` (Abierto; ver §5.6) para el cajero en sesión.
 
 3. **Alcance diferido del Módulo 3:**
-   - La tabla `reservations` descrita en §2.4 **no se implementa** en la Fase 3.1. Solo se admite marcar una mesa como `RESERVED` manualmente mediante `PATCH /api/tables/{id}/status`. El ciclo formal de reservas (vigencia, titular, conversión a comanda, liberación automática) queda pendiente para una fase posterior.
+   - La tabla `reservations` descrita en §2.4 **no se implementa** en la Fase 3.1. Solo se admite marcar una mesa como `RESERVED` manualmente mediante `PATCH /api/tables/{id}/status`. El ciclo formal de reservas (vigencia, titular, conversión a comanda, liberación automática) — **Cerrada por el Módulo 7 (Fase 7.1), ver `docs/specs/MODULO7_BACKEND_SPEC.md`**.
    - **Cerrada por el Módulo 4 (Fase 4.1):** la deducción de existencias al pasar un ítem a `PREPARING` ya está implementada (RF-28 / CH-M02-09, `MODULO4_BACKEND_SPEC.md §6.2/§6.3`): productos compuestos por línea de receta (`supply.stock_current -= recipe.quantity × item.quantity`) y productos simples directamente sobre `products.stock_current`. Las reservas temporales de `supply_reservations` (RF-19) se liberan al pasar a `PREPARING` y al anular el ítem o la comanda, y la merma de una anulación/disminución post-preparación se materializa en `inventory_adjustments` con motivo `Merma` (solo compuestos; fila de auditoría sin descuento adicional de stock, RF-17/RF-29).
+
+---
+
+## 8. Módulo 7: Reservas Formales
+
+### 8.1 Tabla `reservations`
+- **Propósito:** Registra las reservas formales de mesas a futuro: el ciclo completo (crear, editar, cancelar, convertir en comanda, auto-liberación) diferido desde la Fase 3.1 e implementado por el Módulo 7 (Fase 7.1; `MODULO7_BACKEND_SPEC.md §§2-4`).
+- **Columnas:**
+  - `id`: `SERIAL` | **PK, NOT NULL** | Identificador único autoincremental de la reserva.
+  - `table_id`: `INTEGER` | **FK, NOT NULL** | Mesa reservada (`"tables".id`). Índice `idx_reservations_table_id`.
+  - `client_name`: `VARCHAR(150)` | **NOT NULL** | Nombre del cliente que reserva.
+  - `client_phone`: `VARCHAR(30)` | **NULL** | Teléfono de contacto.
+  - `reservation_time`: `TIMESTAMP WITH TIME ZONE` | **NOT NULL** | Fecha y hora de la reserva en UTC. Índice `idx_reservations_reservation_time`.
+  - `status`: `VARCHAR(20)` | **NOT NULL, DEFAULT 'ACTIVE'** | Código en inglés (equivalencias abajo). Índice `idx_reservations_status`.
+  - `created_at` / `updated_at` / `sync_status`: heredados de `Auditable` (§1.3) | `sync_status` siempre `SYNCED`: módulo 100 % online (doctrina M4 §2.5).
+- **Relaciones (FK):**
+  - `table_id` → `"tables"(id)` | `ON DELETE RESTRICT` / `ON UPDATE CASCADE`
+- **Restricciones:** sin restricción `UNIQUE`: se admiten varias reservas `ACTIVE` por la misma mesa a horas distintas (RN-R3).
+- **Enumeración `status` (código ↔ etiqueta, patrón §5.6; códigos en inglés, etiquetas solo lectura):**
+  - `ACTIVE` = Activa | Estado inicial.
+  - `FULFILLED` = Cumplida | Terminal; solo se alcanza por conversión a comanda (RN-R6).
+  - `CANCELLED` = Cancelada | Terminal; por cancelación explícita (RN-R5) o auto-liberación (RN-R4).

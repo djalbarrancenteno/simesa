@@ -93,6 +93,9 @@ public class SecurityConfig {
         configuration.setAllowedOrigins(origins);
         configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"));
         configuration.setAllowedHeaders(List.of("Authorization", "Content-Type"));
+        // (M6 backlog / Fase 7.1 §5.1) La PWA necesita leer el nombre de archivo de las
+        // exportaciones M6 (Content-Disposition) desde JavaScript en el navegador.
+        configuration.setExposedHeaders(List.of("Content-Disposition"));
         // Permitir también credentials para endpoints que requieran auth
         configuration.setAllowCredentials(true);
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();

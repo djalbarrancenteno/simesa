@@ -31,8 +31,11 @@ import static org.mockito.Mockito.when;
 
 /**
  * Pruebas unitarias de SystemConfigService para la carga/descarga del logotipo
- * (§9.3, LOGO-01..LOGO-08), Mockito puro sin contexto Spring y archivos reales en
- * {@code @TempDir}. Las validaciones siguen el orden §4.3.1 (primera falla gana).
+ * (§9.3, LOGO-01..LOGO-08 y ampliación H-03 de la Fase 7.1), Mockito puro sin
+ * contexto Spring y archivos reales en {@code @TempDir}. Las validaciones siguen
+ * el orden §4.3.1 (primera falla gana) y, desde la Fase 7.1 (H-03, M6 §12.3), el
+ * formato se valida por magic bytes del contenido (PNG/JPG/WEBP), prevaleciendo
+ * el contenido sobre el nombre/extensión del cliente.
  */
 @ExtendWith(MockitoExtension.class)
 class SystemConfigServiceTest {
@@ -51,6 +54,10 @@ class SystemConfigServiceTest {
 
     private SystemConfig config;
 
+    /** Firma PNG real (magic bytes H-03 §5.2) + carga útil arbitraria. */
+    private static final byte[] PNG_BYTES = new byte[]{
+            (byte) 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 1, 2, 3};
+
     @BeforeEach
     void setUp() {
         systemConfigService.setUploadsDir(tempDir.toString());
@@ -67,9 +74,8 @@ class SystemConfigServiceTest {
 
     private void stubValidPng() throws Exception {
         when(file.isEmpty()).thenReturn(false);
-        when(file.getOriginalFilename()).thenReturn("marca.png");
         when(file.getSize()).thenReturn(1024L);
-        when(file.getBytes()).thenReturn(new byte[]{1, 2, 3});
+        when(file.getBytes()).thenReturn(PNG_BYTES);
     }
 
     @Test
@@ -86,7 +92,7 @@ class SystemConfigServiceTest {
         assertEquals("SYNCED", config.getSyncStatus());
         Path stored = tempDir.resolve("logo.png");
         assertTrue(Files.exists(stored));
-        assertArrayEquals(new byte[]{1, 2, 3}, Files.readAllBytes(stored));
+        assertArrayEquals(PNG_BYTES, Files.readAllBytes(stored));
     }
 
     @Test
@@ -95,9 +101,8 @@ class SystemConfigServiceTest {
         Path previous = tempDir.resolve("logo.png");
         Files.write(previous, new byte[]{9, 9, 9});
         when(file.isEmpty()).thenReturn(false);
-        when(file.getOriginalFilename()).thenReturn("nueva-marca.JPEG");
         when(file.getSize()).thenReturn(2048L);
-        when(file.getBytes()).thenReturn(new byte[]{4, 5, 6});
+        when(file.getBytes()).thenReturn(new byte[]{(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, 4, 5, 6});
         when(systemConfigRepository.findById(1)).thenReturn(Optional.of(config));
         when(systemConfigRepository.save(config)).thenReturn(config);
 
@@ -123,24 +128,32 @@ class SystemConfigServiceTest {
     }
 
     @Test
-    @DisplayName("LOGO-04: extensión inválida (gif/svg/html) responde 400 con el literal")
-    void testLogo04InvalidExtension() {
+    @DisplayName("LOGO-04: contenido que no es PNG/JPG/WEBP (gif/svg/html) responde 400 (H-03)")
+    void testLogo04InvalidContent() throws Exception {
         when(file.isEmpty()).thenReturn(false);
-        when(file.getOriginalFilename()).thenReturn("logo.gif", "logo.svg", "logo.html");
+        when(file.getSize()).thenReturn(1024L);
+        // Bytes reales de un GIF y texto plano para svg/html: ningún magic byte válido.
+        when(file.getBytes()).thenReturn(
+                new byte[]{'G', 'I', 'F', '8', '9', 'a', 0, 0, 0, 0, 0, 0},
+                "<svg xmlns=\"http://www.w3.org/2000/svg\">".getBytes(StandardCharsets.UTF_8),
+                "<!DOCTYPE html><html>".getBytes(StandardCharsets.UTF_8));
+        when(systemConfigRepository.findById(1)).thenReturn(Optional.of(config));
 
-        for (String expected : new String[]{"El logotipo debe ser un archivo PNG o JPG",
-                "El logotipo debe ser un archivo PNG o JPG", "El logotipo debe ser un archivo PNG o JPG"}) {
+        for (String expected : new String[]{
+                "El archivo debe ser una imagen PNG, JPG o WEBP válida",
+                "El archivo debe ser una imagen PNG, JPG o WEBP válida",
+                "El archivo debe ser una imagen PNG, JPG o WEBP válida"}) {
             ApiException ex = assertThrows(ApiException.class, () -> systemConfigService.uploadLogo(file));
             assertEquals(HttpStatus.BAD_REQUEST, ex.getStatus());
             assertEquals(expected, ex.getMessage());
         }
+        assertTrue(Files.list(tempDir).count() == 0);
     }
 
     @Test
     @DisplayName("LOGO-05: archivo mayor a 2 MiB responde 400")
     void testLogo05OversizedFile() {
         when(file.isEmpty()).thenReturn(false);
-        when(file.getOriginalFilename()).thenReturn("logo.png");
         when(file.getSize()).thenReturn(2L * 1024 * 1024 + 1);
 
         ApiException ex = assertThrows(ApiException.class, () -> systemConfigService.uploadLogo(file));
@@ -188,16 +201,70 @@ class SystemConfigServiceTest {
     @Test
     @DisplayName("LOGO-08: upload con la fila 1 ausente responde 404 y no escribe archivos")
     void testLogo08MissingConfigRow() throws Exception {
-        // La validación de la fila 1 (orden 4, §4.3.1) ocurre ANTES de escribir el archivo:
-        // no se stubbea getBytes() porque nunca se consume (Mockito estricto).
+        // La validación de la fila 1 (§4.3.1) ocurre ANTES de leer el contenido y
+        // escribir el archivo: no se stubbea getBytes() porque nunca se consume.
         when(file.isEmpty()).thenReturn(false);
-        when(file.getOriginalFilename()).thenReturn("marca.png");
         when(file.getSize()).thenReturn(1024L);
         when(systemConfigRepository.findById(1)).thenReturn(Optional.empty());
 
         ApiException ex = assertThrows(ApiException.class, () -> systemConfigService.uploadLogo(file));
         assertEquals(HttpStatus.NOT_FOUND, ex.getStatus());
         assertEquals("Configuración del sistema no encontrada", ex.getMessage());
+        assertTrue(Files.list(tempDir).count() == 0);
+    }
+
+    // ------------------------------------------------------------------
+    // H-03 (Fase 7.1 §5.2, cierra M6 §12.3): magic bytes y WEBP
+    // ------------------------------------------------------------------
+
+    @Test
+    @DisplayName("LOGO-09: upload WEBP (RIFF+WEBP offset 8) guarda logo.webp y GET sirve image/webp")
+    void testLogo09WebpUploadAndDownload() throws Exception {
+        byte[] webp = new byte[]{'R', 'I', 'F', 'F', 0, 0, 0, 0, 'W', 'E', 'B', 'P', 'V', 'P', '8', ' '};
+        when(file.isEmpty()).thenReturn(false);
+        when(file.getSize()).thenReturn((long) webp.length);
+        when(file.getBytes()).thenReturn(webp);
+        when(systemConfigRepository.findById(1)).thenReturn(Optional.of(config));
+        when(systemConfigRepository.save(config)).thenReturn(config);
+
+        systemConfigService.uploadLogo(file);
+
+        assertTrue(Files.exists(tempDir.resolve("logo.webp")));
+        assertEquals("/api/system-config/logo", config.getLogoPath());
+
+        config.setLogoPath("/api/system-config/logo");
+        SystemConfigService.LogoFile logo = systemConfigService.getLogo();
+        assertArrayEquals(webp, logo.content());
+        assertEquals("image/webp", logo.contentType());
+    }
+
+    @Test
+    @DisplayName("LOGO-10: la extensión física almacenada se deriva de los magic bytes del contenido")
+    void testLogo10ContentPrevailsOverFilename() throws Exception {
+        when(file.isEmpty()).thenReturn(false);
+        when(file.getSize()).thenReturn((long) PNG_BYTES.length);
+        when(file.getBytes()).thenReturn(PNG_BYTES);
+        when(systemConfigRepository.findById(1)).thenReturn(Optional.of(config));
+        when(systemConfigRepository.save(config)).thenReturn(config);
+
+        systemConfigService.uploadLogo(file);
+
+        // El nombre del cliente no se consulta: el formato detectado decide la extensión.
+        assertTrue(Files.exists(tempDir.resolve("logo.png")));
+        assertFalse(Files.exists(tempDir.resolve("logo.jpg")));
+    }
+
+    @Test
+    @DisplayName("LOGO-11: contenido truncado sin magic bytes reconocibles responde 400")
+    void testLogo11UndetectableContent() throws Exception {
+        when(file.isEmpty()).thenReturn(false);
+        when(file.getSize()).thenReturn(12L);
+        when(file.getBytes()).thenReturn(new byte[]{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12});
+        when(systemConfigRepository.findById(1)).thenReturn(Optional.of(config));
+
+        ApiException ex = assertThrows(ApiException.class, () -> systemConfigService.uploadLogo(file));
+        assertEquals(HttpStatus.BAD_REQUEST, ex.getStatus());
+        assertEquals("El archivo debe ser una imagen PNG, JPG o WEBP válida", ex.getMessage());
         assertTrue(Files.list(tempDir).count() == 0);
     }
 }

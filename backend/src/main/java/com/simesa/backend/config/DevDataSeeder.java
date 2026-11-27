@@ -2,13 +2,16 @@ package com.simesa.backend.config;
 
 import com.simesa.backend.model.DiningTable;
 import com.simesa.backend.model.PreparationArea;
+import com.simesa.backend.model.Reservation;
 import com.simesa.backend.model.Role;
 import com.simesa.backend.model.Sector;
 import com.simesa.backend.model.SystemConfig;
 import com.simesa.backend.model.User;
+import com.simesa.backend.model.enums.ReservationStatus;
 import com.simesa.backend.model.enums.TableStatus;
 import com.simesa.backend.repository.DiningTableRepository;
 import com.simesa.backend.repository.PreparationAreaRepository;
+import com.simesa.backend.repository.ReservationRepository;
 import com.simesa.backend.repository.RoleRepository;
 import com.simesa.backend.repository.SectorRepository;
 import com.simesa.backend.repository.SystemConfigRepository;
@@ -17,6 +20,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.crypto.password.PasswordEncoder;
+
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 
 @Configuration
 public class DevDataSeeder implements CommandLineRunner {
@@ -42,6 +48,10 @@ public class DevDataSeeder implements CommandLineRunner {
     /** (M5 §8.1) Fila única de parámetros globales que la caja consume (RF-30/RF-31). */
     @Autowired
     private SystemConfigRepository systemConfigRepository;
+
+    /** (M7 §6) Reservas formales de ejemplo para el libro de reservas (Fase 7.1). */
+    @Autowired
+    private ReservationRepository reservationRepository;
 
     @Override
     public void run(String... args) {
@@ -69,6 +79,9 @@ public class DevDataSeeder implements CommandLineRunner {
 
         // (M5 §8.1) Fila única de system_config (id = 1) con defaults §8.1.
         seedSystemConfig();
+
+        // (M7 §6) Reservas formales de ejemplo (2 ACTIVE futuras + 1 FULFILLED de ayer).
+        seedReservations();
     }
 
     /**
@@ -175,5 +188,58 @@ public class DevDataSeeder implements CommandLineRunner {
         area.setDescription(description);
         area.setIsActive(true);
         return preparationAreaRepository.save(area);
+    }
+
+    /**
+     * Semilla idempotente de reservas formales de ejemplo (Fase 7.1,
+     * {@code MODULO7_BACKEND_SPEC.md §6}): 2 reservas {@code ACTIVE} futuras (+2 h y
+     * +1 día) sobre mesas existentes y 1 reserva {@code FULFILLED} de ayer. La mesa de
+     * una reserva futura queda {@code RESERVED} solo si estaba {@code AVAILABLE} (RN-R2/RN-R3).
+     * <p>
+     * Idempotencia: las reservas no tienen clave natural única, por lo que la semilla
+     * se aplica una sola vez, cuando la tabla {@code reservations} está vacía. Reiniciar
+     * nunca duplica filas y respeta los datos creados por los usuarios.
+     */
+    private void seedReservations() {
+        if (reservationRepository.count() > 0) {
+            return;
+        }
+        DiningTable m01 = diningTableRepository.findByNumberIdentifier("M-01").orElse(null);
+        DiningTable m02 = diningTableRepository.findByNumberIdentifier("M-02").orElse(null);
+        DiningTable m03 = diningTableRepository.findByNumberIdentifier("M-03").orElse(null);
+
+        if (m01 != null) {
+            saveReservation(m01, "Reserva Familiar Pérez", "0414-1111111",
+                    OffsetDateTime.now(ZoneOffset.UTC).plusHours(2), ReservationStatus.ACTIVE);
+        }
+        if (m02 != null) {
+            saveReservation(m02, "Reserva Aniversario Gómez", "0412-2222222",
+                    OffsetDateTime.now(ZoneOffset.UTC).plusDays(1), ReservationStatus.ACTIVE);
+        }
+        if (m03 != null) {
+            saveReservation(m03, "Cliente Cumplida Ayer", "0416-3333333",
+                    OffsetDateTime.now(ZoneOffset.UTC).minusDays(1), ReservationStatus.FULFILLED);
+        }
+        System.out.println("DevDataSeeder: reservas de ejemplo listas");
+    }
+
+    /**
+     * Crea una reserva de ejemplo y marca {@code RESERVED} la mesa solo si estaba
+     * {@code AVAILABLE} (spec §6). Módulo 100 % online: {@code sync_status = SYNCED}.
+     */
+    private void saveReservation(DiningTable table, String clientName, String clientPhone,
+                                 OffsetDateTime reservationTime, ReservationStatus status) {
+        Reservation reservation = new Reservation();
+        reservation.setTable(table);
+        reservation.setClientName(clientName);
+        reservation.setClientPhone(clientPhone);
+        reservation.setReservationTime(reservationTime);
+        reservation.setStatus(status);
+        reservation.setSyncStatus("SYNCED");
+        reservationRepository.save(reservation);
+        if (status == ReservationStatus.ACTIVE && table.getStatus() == TableStatus.AVAILABLE) {
+            table.setStatus(TableStatus.RESERVED);
+            diningTableRepository.save(table);
+        }
     }
 }

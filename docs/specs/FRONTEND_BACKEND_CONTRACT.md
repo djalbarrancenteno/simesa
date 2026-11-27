@@ -209,8 +209,8 @@ Antes de dar por terminado cualquier módulo o hacer commit:
 | GET | `/api/reports/cash-balance?from=&to=&userId=&cashShiftId=` | admin | Balance de caja consolidado por turno (RF-32); filtra por rango de fechas ISO (inclusivo), cajero y turno; filas con `summary` de M5; 400/404 según §4.5 del spec |
 | GET | `/api/reports/operations?from=&to=&userId=&cashShiftId=` | admin | Reporte operativo consolidado (RF-32): ventas (sin anuladas), anulaciones, pagos por método y compras |
 | GET | `/api/exports/{dataset}?format=&from=&to=&userId=&cashShiftId=` | admin | Exportación auditoría (RF-33): `dataset` ∈ `sales` \| `purchases` \| `voids`; `format` ∈ `csv` (default) \| `xlsx`; devuelve archivo con `Content-Disposition: attachment` |
-| POST | `/api/system-config/logo` | admin | multipart/form-data, part `file`; PNG/JPG ≤ 2 MB; fija `logoPath = "/api/system-config/logo"`; devuelve `SystemConfigResponse` |
-| GET | `/api/system-config/logo` | todos (autenticado) | Descarga el logotipo (`image/png` \| `image/jpeg`); 404 `"El logotipo no está configurado"` |
+| POST | `/api/system-config/logo` | admin | multipart/form-data, part `file`; PNG/JPG/WEBP ≤ 2 MB (validado por magic bytes); fija `logoPath = "/api/system-config/logo"`; devuelve `SystemConfigResponse` |
+| GET | `/api/system-config/logo` | todos (autenticado) | Descarga el logotipo (`image/png` \| `image/jpeg` \| `image/webp`); respuesta con `X-Content-Type-Options: nosniff` (H-03); 404 `"El logotipo no está configurado"` |
 
 ### 9.2 Reglas de cliente obligatorias
 
@@ -219,7 +219,7 @@ Antes de dar por terminado cualquier módulo o hacer commit:
 3. **`.CSV` viene UTF-8 con BOM** (`EF BB BF`), separador coma, saltos CRLF y decimales con punto: decodificar tal cual; **no reintentar** decodificaciones alternativas ni re-interpretar el separador.
 4. **`.XLSX` es un OOXML mínimo** sin estilos ni `sharedStrings`: abrir tal cual con cualquier lector de hojas de cálculo.
 5. **El nombre de archivo viene en `Content-Disposition`** (`ventas_…`, `compras_…`, `anulaciones_…` + timestamp UTC `<UTCyyyyMMdd_HHmmss>.<ext>`): usarlo tal cual para la descarga; **no reconstruirlo** en el cliente.
-6. **El logo se sube por `POST /api/system-config/logo`** (multipart, part `file`, PNG/JPG ≤ 2 MB) y se referencia SIEMPRE como `logoPath = "/api/system-config/logo"`; nunca guardar ni enviar otra ruta.
+6. **El logo se sube por `POST /api/system-config/logo`** (multipart, part `file`, PNG/JPG/WEBP ≤ 2 MB (validado por magic bytes)) y se referencia SIEMPRE como `logoPath = "/api/system-config/logo"`; nunca guardar ni enviar otra ruta.
 7. **Errores uniformes** `{ "error": "mensaje en español" }`: mostrar el mensaje tal cual.
 8. **Los totales del backend (RN-02/RN-03/RN-07) son la única verdad:** `totals`, `summary`, `sales`, `voids`, `paymentsByMethod` y `purchases` llegan calculados; **no recalcular** en el cliente.
 9. **El CSV neutraliza la inyección de fórmulas (CWE-1236):** las celdas de texto que inician con `=`, `+`, `-`, `@` o tabulación llegan con un apóstrofo prefijado (§11.11 del spec M6): al reimportar, **no tratar dichas celdas como fórmulas** ni quitar el apóstrofo.
@@ -231,3 +231,36 @@ Antes de dar por terminado cualquier módulo o hacer commit:
 * **No crear endpoints de edición de facturación** (RN-07/RNF-06: no existen `PUT/DELETE` de `/api/invoices`; la corrección sigue siendo `POST /api/invoices/{id}/void`).
 * **No enviar el logo como base64 en `PUT /api/system-config`:** el logo se sube por multipart a `POST /api/system-config/logo`.
 * **No usar etiquetas españolas de métodos en datos** (`"Efectivo Divisa"`…): solo códigos (`CASH_FC`, `REINTEGRATE`); las etiquetas (`paymentMethodLabel`, `statusLabel`) son solo para mostrar.
+
+## 10. Contrato del Módulo 7 — Reservas formales (v1.0)
+
+**Fuente de verdad:** `docs/specs/MODULO7_BACKEND_SPEC.md`. Esta sección es un resumen operativo para el frontend; ante cualquier duda, prevalece la especificación del módulo.
+
+### 10.1 Endpoints
+
+| Método | Ruta | Roles permitidos | Notas para el frontend |
+| :--- | :--- | :--- | :--- |
+| GET | `/api/reservations?status=&tableId=&from=&to=` | todos (autenticado) | Lista ASC por `reservationTime`; filtros combinables AND; `status` ∈ `ACTIVE` \| `FULFILLED` \| `CANCELLED`; `from`/`to` ISO `YYYY-MM-DD` inclusivos en UTC; `from > to` ⇒ **400** `"El rango de fechas no es válido"` (patrón M6) |
+| GET | `/api/reservations/{id}` | todos (autenticado) | Detalle; **404** `"Reserva no encontrada"` |
+| POST | `/api/reservations` | admin, waiter, cashier | Body `{ tableId, clientName, clientPhone?, reservationTime }` con `reservationTime` ISO-8601 con zona y **futura**; **201** + `ReservationResponse` |
+| PUT | `/api/reservations/{id}` | admin, waiter, cashier | Edición restringida a reservas `ACTIVE` (RN-R7): mesa, datos del cliente y hora; re-evalúa mesa de origen/destino; **200**, 404/409 según spec |
+| DELETE | `/api/reservations/{id}` | admin, waiter, cashier | Cancelación **lógica** (`status` → `CANCELLED`, RN-R5): **200** con la reserva cancelada; **409** `"La reserva ya está cerrada"` si no está `ACTIVE` |
+| POST | `/api/reservations/{id}/convert` | admin, waiter | Body `{ clientUuid, dinersCount, clientName?, clientTaxId }` (RN-R6): **201** + `OrderResponse` de M3 (la comanda creada); reserva → `FULFILLED`, mesa → `OCCUPIED` |
+
+### 10.2 Reglas de cliente obligatorias
+
+1. **Estados en inglés, etiquetas aparte:** `status` ∈ `ACTIVE`/`FULFILLED`/`CANCELLED` (comparar solo códigos); `statusLabel` («Activa»/«Cumplida»/«Cancelada») es solo para mostrar (patrón M3 §11.12).
+2. **Vigencia (RN-R1):** `reservationTime` debe ser ≥ hora del servidor al crear y no puede quedar en el pasado al editar (400 `"La fecha y hora de la reserva debe ser futura"`). Enviar siempre ISO-8601 con zona (UTC recomendado).
+3. **Auto-liberación (RN-R4):** el backend cancela perezosamente —sin scheduler— las reservas `ACTIVE` vencidas hace más de **15 minutos** y libera las mesas `RESERVED` sin reservas activas, en CADA operación de `/api/reservations`. El libro de reservas (Fase 7.2) debe refrescar por polling LAN; **no** implementar temporizadores locales de cancelación.
+4. **Múltiples reservas por mesa (RN-R3):** se permiten varias `ACTIVE` por la misma mesa a horas distintas; la mesa permanece `RESERVED` mientras exista al menos una.
+5. **Mesa ocupada (RN-R2/RN-R6):** crear/editar sobre mesa `OCCUPIED`/`TO_BILL` ⇒ **409** `"La mesa está ocupada: no se puede reservar"`; convertir ⇒ **409** `"La mesa está ocupada: no se puede convertir la reserva"`.
+6. **Conversión reutiliza M3:** `clientUuid` es obligatorio (idempotencia de comandas M3) y la custodia queda en el usuario que convierte; `clientName` del request es opcional (por defecto, el de la reserva).
+7. **Errores uniformes** `{ "error": "mensaje en español" }`: mostrar tal cual.
+
+### 10.3 Prohibiciones
+
+* **No implementar borrado físico de reservas:** `DELETE` es lógico (trazabilidad, RN-R5); no existe purga en el API.
+* **No marcar reservas `FULFILLED` desde el cliente:** el único camino es `POST /{id}/convert` (decisión del supervisor §9.4); no existen endpoints de estado manual.
+* **No enviar `reservationTime` sin zona ni comparar con `statusLabel`:** siempre ISO-8601 con zona y códigos en inglés.
+* **No enviar `tableNumberIdentifier`, `statusLabel`, `createdAt` ni `updatedAt` en requests:** son solo lectura; el servidor los resuelve.
+* **No reservar ni convertir sobre mesas inactivas/ocupadas en la UI:** el backend responde 409; ocultar la acción (Fase 7.2).

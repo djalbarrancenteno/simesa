@@ -93,6 +93,13 @@ Los elementos están clasificados según la metodología **MoSCoW** (Must Have, 
 
 ---
 
+## Módulo 7: Reservas Formales (Fase 7)
+
+> **Estado de la Fase 7.1 (solo backend):** especificada en `docs/specs/MODULO7_BACKEND_SPEC.md` e implementada el 27-11-2026. No se crean códigos CH ni RF nuevos (M3 §11.11). Pendiente Fase 7.2 (frontend PWA: libro de reservas y conversión desde la vista de salón).
+
+- [ ] **Reservas formales (alcance diferido de M3 §11.11, sin código CH propio):** CRUD `/api/reservations` con vigencia futura (RN-R1), mesa reservable (RN-R2), múltiples reservas activas por mesa (RN-R3), auto-liberación perezosa con gracia de 15 minutos (RN-R4), cancelación lógica (RN-R5), conversión reserva→comanda reutilizando el flujo de comandas M3 (RN-R6), edición restringida (RN-R7) y RBAC (RN-R8). Incluye los pendientes del Módulo 6: CORS `Content-Disposition` y hardening del logotipo H-03 (magic bytes PNG/JPG/WEBP + `X-Content-Type-Options: nosniff`).
+
+---
 ## Resumen de Cobertura MoSCoW
 
 | Prioridad | Cantidad de Ítems del Checklist | Porcentaje Estimado |

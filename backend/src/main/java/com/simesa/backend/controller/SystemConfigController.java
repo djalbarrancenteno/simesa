@@ -24,6 +24,10 @@ import org.springframework.web.multipart.MultipartFile;
  * {@code PUT} exclusivo del Administrador sobre la fila única {@code id = 1};
  * {@code POST /logo} exclusivo del Administrador (multipart) y {@code GET /logo}
  * para los cuatro roles autenticados (M6, RF-30).
+ * <p>
+ * (H-03, Fase 7.1 §5.2) La descarga del logotipo añade
+ * {@code X-Content-Type-Options: nosniff} y el formato se valida por magic bytes
+ * (PNG/JPG/WEBP) en la carga.
  */
 @RestController
 @RequestMapping("/api/system-config")
@@ -48,8 +52,9 @@ public class SystemConfigController {
     }
 
     /**
-     * Carga del logotipo (RF-30, §4.3.1): multipart/form-data con part {@code file},
-     * PNG/JPG ≤ 2 MB; fija el {@code logoPath} canónico y devuelve la configuración.
+     * Carga del logotipo (RF-30, §4.3.1; H-03 Fase 7.1 §5.2): multipart/form-data con
+     * part {@code file}, PNG/JPG/WEBP ≤ 2 MB validados por magic bytes; fija el
+     * {@code logoPath} canónico y devuelve la configuración.
      */
     @PostMapping("/logo")
     @PreAuthorize("hasAuthority('ROLE_admin')")
@@ -59,8 +64,9 @@ public class SystemConfigController {
     }
 
     /**
-     * Descarga del logotipo (RF-30, §4.3.2): bytes crudos con Content-Type de imagen,
-     * sin envoltura JSON; 404 si no está configurado.
+     * Descarga del logotipo (RF-30, §4.3.2): bytes crudos con Content-Type de imagen
+     * derivado de los magic bytes del contenido (H-03), sin envoltura JSON, con
+     * {@code X-Content-Type-Options: nosniff}; 404 si no está configurado.
      */
     @GetMapping("/logo")
     @PreAuthorize("hasAnyAuthority('ROLE_admin','ROLE_waiter','ROLE_kitchen','ROLE_cashier')")
@@ -68,6 +74,8 @@ public class SystemConfigController {
         SystemConfigService.LogoFile logo = systemConfigService.getLogo();
         return ResponseEntity.ok()
                 .contentType(MediaType.parseMediaType(logo.contentType()))
+                // (H-03, Fase 7.1 §5.2) Impide que el navegador adivine el tipo del contenido.
+                .header("X-Content-Type-Options", "nosniff")
                 .body(logo.content());
     }
 }
