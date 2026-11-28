@@ -52,7 +52,7 @@ class ReservationControllerTest {
     private static final String ALL_ROLES =
             "hasAnyAuthority('ROLE_admin','ROLE_waiter','ROLE_kitchen','ROLE_cashier')";
     private static final String WRITER_ROLES =
-            "hasAnyAuthority('ROLE_admin','ROLE_waiter','ROLE_cashier')";
+            "hasAnyAuthority('ROLE_admin','ROLE_waiter')";
     private static final String CONVERT_ROLES =
             "hasAnyAuthority('ROLE_admin','ROLE_waiter')";
 

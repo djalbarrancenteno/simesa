@@ -50,7 +50,7 @@ Sin restricción `UNIQUE`: se admiten varias reservas activas por la misma mesa 
 - **RN-R5 (cancelación):** `DELETE` es **lógico** → `CANCELLED`; luego aplica RN-R4 a la mesa. Si la reserva no está `ACTIVE` → **409** `"La reserva ya está cerrada"`.
 - **RN-R6 (conversión):** solo reservas `ACTIVE`. La mesa debe estar `AVAILABLE` o `RESERVED` (**409** `"La mesa está ocupada: no se puede convertir la reserva"` si `OCCUPIED`/`TO_BILL`). Crea la comanda con la semántica de M3 (custodia = usuario que convierte; `clientUuid` idempotente; comensales y datos de cliente del request, `clientName` por defecto = `client_name` de la reserva), reserva → `FULFILLED`, mesa → `OCCUPIED` (efecto de la creación de comanda M3).
 - **RN-R7 (edición restringida):** `PUT` solo sobre reservas `ACTIVE` (409 de RN-R5); puede cambiar mesa, datos de cliente y hora; re-evalúa el estado de la mesa de origen y de la destino según RN-R2/RN-R3.
-- **RN-R8 (RBAC):** `GET`: los cuatro roles. `POST/PUT/DELETE`: `admin`, `waiter`, `cashier` (mismos roles que `PATCH /api/tables/{id}/status`). `convert`: `admin`, `waiter` (roles de creación de comandas M3).
+- **RN-R8 (RBAC):** `GET`: los cuatro roles (el cajero es solo lectura). `POST/PUT/DELETE`: `admin`, `waiter`. `convert`: `admin`, `waiter` (roles de creación de comandas M3). **Nota de ratificación (hardening RBAC 27-11-2026):** el cajero NO crea, edita, cancela ni convierte reservas (RF-12/RN-R8); su acceso al módulo de reservas es read-only.
 
 ## 4. Endpoints REST (base `/api/reservations`)
 
@@ -58,9 +58,9 @@ Sin restricción `UNIQUE`: se admiten varias reservas activas por la misma mesa 
 | :--- | :--- | :--- | :--- |
 | GET | `/api/reservations?status=&tableId=&from=&to=` | todos | Lista **ASC** por `reservationTime`; filtros combinables AND; ejecuta RN-R4 antes de consultar. `from`/`to` ISO `YYYY-MM-DD` inclusivos en UTC; `from > to` → **400** `"El rango de fechas no es válido"` (patrón M6). |
 | GET | `/api/reservations/{id}` | todos | Detalle; **404** `"Reserva no encontrada"`. |
-| POST | `/api/reservations` | admin, waiter, cashier | **201** + `ReservationResponse`. |
-| PUT | `/api/reservations/{id}` | admin, waiter, cashier | **200**; 404/409 según RN-R5/RN-R7. |
-| DELETE | `/api/reservations/{id}` | admin, waiter, cashier | Cancelación lógica; **200** con la reserva cancelada (RN-R5). |
+| POST | `/api/reservations` | admin, waiter | **201** + `ReservationResponse`. |
+| PUT | `/api/reservations/{id}` | admin, waiter | **200**; 404/409 según RN-R5/RN-R7. |
+| DELETE | `/api/reservations/{id}` | admin, waiter | Cancelación lógica; **200** con la reserva cancelada (RN-R5). |
 | POST | `/api/reservations/{id}/convert` | admin, waiter | **201** + `OrderResponse` de M3 (la comanda creada). |
 
 ### 4.1 DTOs (camelCase)

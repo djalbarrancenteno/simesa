@@ -29,9 +29,10 @@ import java.util.List;
  * Controlador de reservas formales (Módulo 7, Fase 7.1).
  * Trazabilidad: {@code MODULO7_BACKEND_SPEC.md §4} (RBAC §3 RN-R8).
  * <p>
- * Roles: consultas para los cuatro roles; escritura (POST/PUT/DELETE) como
- * {@code PATCH /api/tables/{id}/status} (admin, waiter, cashier); conversión
- * como la creación de comandas M3 (admin, waiter).
+ * Roles (hardening RBAC 27-11-2026, matriz IEEE 830 RF-12/RF-16/RF-17):
+ * consultas (GET) para los cuatro roles — el cajero es solo lectura;
+ * escritura (POST/PUT/DELETE) exclusiva de admin y waiter; conversión
+ * reserva→comanda (RN-R6) también exclusiva de admin y waiter.
  */
 @RestController
 @RequestMapping("/api/reservations")
@@ -63,7 +64,7 @@ public class ReservationController {
     }
 
     @PostMapping
-    @PreAuthorize("hasAnyAuthority('ROLE_admin','ROLE_waiter','ROLE_cashier')")
+    @PreAuthorize("hasAnyAuthority('ROLE_admin','ROLE_waiter')")
     public ResponseEntity<ReservationResponse> createReservation(
             @Valid @RequestBody ReservationRequest request) {
         ReservationResponse response = reservationService.createReservation(request);
@@ -71,7 +72,7 @@ public class ReservationController {
     }
 
     @PutMapping("/{id}")
-    @PreAuthorize("hasAnyAuthority('ROLE_admin','ROLE_waiter','ROLE_cashier')")
+    @PreAuthorize("hasAnyAuthority('ROLE_admin','ROLE_waiter')")
     public ReservationResponse updateReservation(@PathVariable Integer id,
                                                  @Valid @RequestBody ReservationRequest request) {
         return reservationService.updateReservation(id, request);
@@ -79,7 +80,7 @@ public class ReservationController {
 
     /** Cancelación lógica (RN-R5): devuelve la reserva cancelada. */
     @DeleteMapping("/{id}")
-    @PreAuthorize("hasAnyAuthority('ROLE_admin','ROLE_waiter','ROLE_cashier')")
+    @PreAuthorize("hasAnyAuthority('ROLE_admin','ROLE_waiter')")
     public ReservationResponse cancelReservation(@PathVariable Integer id) {
         return reservationService.cancelReservation(id);
     }

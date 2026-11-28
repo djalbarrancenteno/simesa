@@ -242,9 +242,9 @@ Antes de dar por terminado cualquier módulo o hacer commit:
 | :--- | :--- | :--- | :--- |
 | GET | `/api/reservations?status=&tableId=&from=&to=` | todos (autenticado) | Lista ASC por `reservationTime`; filtros combinables AND; `status` ∈ `ACTIVE` \| `FULFILLED` \| `CANCELLED`; `from`/`to` ISO `YYYY-MM-DD` inclusivos en UTC; `from > to` ⇒ **400** `"El rango de fechas no es válido"` (patrón M6) |
 | GET | `/api/reservations/{id}` | todos (autenticado) | Detalle; **404** `"Reserva no encontrada"` |
-| POST | `/api/reservations` | admin, waiter, cashier | Body `{ tableId, clientName, clientPhone?, reservationTime }` con `reservationTime` ISO-8601 con zona y **futura**; **201** + `ReservationResponse` |
-| PUT | `/api/reservations/{id}` | admin, waiter, cashier | Edición restringida a reservas `ACTIVE` (RN-R7): mesa, datos del cliente y hora; re-evalúa mesa de origen/destino; **200**, 404/409 según spec |
-| DELETE | `/api/reservations/{id}` | admin, waiter, cashier | Cancelación **lógica** (`status` → `CANCELLED`, RN-R5): **200** con la reserva cancelada; **409** `"La reserva ya está cerrada"` si no está `ACTIVE` |
+| POST | `/api/reservations` | admin, waiter | Body `{ tableId, clientName, clientPhone?, reservationTime }` con `reservationTime` ISO-8601 con zona y **futura**; **201** + `ReservationResponse` |
+| PUT | `/api/reservations/{id}` | admin, waiter | Edición restringida a reservas `ACTIVE` (RN-R7): mesa, datos del cliente y hora; re-evalúa mesa de origen/destino; **200**, 404/409 según spec |
+| DELETE | `/api/reservations/{id}` | admin, waiter | Cancelación **lógica** (`status` → `CANCELLED`, RN-R5): **200** con la reserva cancelada; **409** `"La reserva ya está cerrada"` si no está `ACTIVE` |
 | POST | `/api/reservations/{id}/convert` | admin, waiter | Body `{ clientUuid, dinersCount, clientName?, clientTaxId }` (RN-R6): **201** + `OrderResponse` de M3 (la comanda creada); reserva → `FULFILLED`, mesa → `OCCUPIED` |
 
 ### 10.2 Reglas de cliente obligatorias
