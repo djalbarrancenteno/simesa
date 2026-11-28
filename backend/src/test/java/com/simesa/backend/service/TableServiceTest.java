@@ -214,14 +214,24 @@ class TableServiceTest {
         assertTrue(message.message().contains("desactivada"));
         assertEquals(Boolean.FALSE, table.getIsActive());
     }
-
     @Test
-    @DisplayName("CH-M03-02: Transicion AVAILABLE a RESERVED permitida")
+    @DisplayName("CH-M03-02: Transicion AVAILABLE a RESERVED permitida (admin, RF-12)")
     void testPatchStatusAvailableToReserved() {
         when(diningTableRepository.findById(10)).thenReturn(Optional.of(table));
         when(diningTableRepository.save(any(DiningTable.class))).thenAnswer(inv -> inv.getArgument(0));
 
-        TableResponse response = tableService.patchStatus(10, new TableStatusRequest(TableStatus.RESERVED));
+        TableResponse response = tableService.patchStatus(10, new TableStatusRequest(TableStatus.RESERVED), "admin");
+
+        assertEquals(TableStatus.RESERVED, response.status());
+    }
+
+    @Test
+    @DisplayName("CH-M03-02: Transicion AVAILABLE a RESERVED permitida (waiter, RF-12)")
+    void testPatchStatusAvailableToReservedWaiter() {
+        when(diningTableRepository.findById(10)).thenReturn(Optional.of(table));
+        when(diningTableRepository.save(any(DiningTable.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        TableResponse response = tableService.patchStatus(10, new TableStatusRequest(TableStatus.RESERVED), "waiter");
 
         assertEquals(TableStatus.RESERVED, response.status());
     }
@@ -234,7 +244,7 @@ class TableServiceTest {
                 .thenReturn(Collections.emptyList());
 
         ApiException ex = assertThrows(ApiException.class,
-                () -> tableService.patchStatus(10, new TableStatusRequest(TableStatus.AVAILABLE)));
+                () -> tableService.patchStatus(10, new TableStatusRequest(TableStatus.AVAILABLE), "admin"));
         assertTrue(ex.getMessage().contains("ya se encuentra"));
     }
 
@@ -245,7 +255,7 @@ class TableServiceTest {
         when(diningTableRepository.findById(10)).thenReturn(Optional.of(table));
 
         ApiException ex = assertThrows(ApiException.class,
-                () -> tableService.patchStatus(10, new TableStatusRequest(TableStatus.OCCUPIED)));
+                () -> tableService.patchStatus(10, new TableStatusRequest(TableStatus.OCCUPIED), "admin"));
         assertTrue(ex.getMessage().contains("no permitida"));
     }
 
@@ -256,7 +266,7 @@ class TableServiceTest {
         when(diningTableRepository.findById(10)).thenReturn(Optional.of(table));
 
         ApiException ex = assertThrows(ApiException.class,
-                () -> tableService.patchStatus(10, new TableStatusRequest(TableStatus.RESERVED)));
+                () -> tableService.patchStatus(10, new TableStatusRequest(TableStatus.RESERVED), "admin"));
         assertTrue(ex.getMessage().contains("inactiva"));
     }
 
@@ -269,7 +279,76 @@ class TableServiceTest {
                 .thenReturn(List.of(new CustomerOrder()));
 
         ApiException ex = assertThrows(ApiException.class,
-                () -> tableService.patchStatus(10, new TableStatusRequest(TableStatus.AVAILABLE)));
+                () -> tableService.patchStatus(10, new TableStatusRequest(TableStatus.AVAILABLE), "admin"));
         assertTrue(ex.getMessage().contains("comanda activa"));
+    }
+
+    // --- Hardening RBAC 27-11-2026 (RF-12): cajero = solo liberacion tras el cobro ---
+
+    @Test
+    @DisplayName("Hardening RF-12: cashier libera mesa OCCUPIED a AVAILABLE (200)")
+    void testPatchStatusCashierOccupiedToAvailable() {
+        table.setStatus(TableStatus.OCCUPIED);
+        when(diningTableRepository.findById(10)).thenReturn(Optional.of(table));
+        when(customerOrderRepository.findByTableIdAndStatusIn(eq(10), anyList()))
+                .thenReturn(Collections.emptyList());
+        when(diningTableRepository.save(any(DiningTable.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        TableResponse response = tableService.patchStatus(10, new TableStatusRequest(TableStatus.AVAILABLE), "cashier");
+
+        assertEquals(TableStatus.AVAILABLE, response.status());
+    }
+
+    @Test
+    @DisplayName("Hardening RF-12: cashier libera mesa TO_BILL a AVAILABLE (200)")
+    void testPatchStatusCashierToBillToAvailable() {
+        table.setStatus(TableStatus.TO_BILL);
+        when(diningTableRepository.findById(10)).thenReturn(Optional.of(table));
+        when(customerOrderRepository.findByTableIdAndStatusIn(eq(10), anyList()))
+                .thenReturn(Collections.emptyList());
+        when(diningTableRepository.save(any(DiningTable.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        TableResponse response = tableService.patchStatus(10, new TableStatusRequest(TableStatus.AVAILABLE), "cashier");
+
+        assertEquals(TableStatus.AVAILABLE, response.status());
+    }
+
+    @Test
+    @DisplayName("Hardening RF-12: cashier no puede reservar (AVAILABLE a RESERVED, 403)")
+    void testPatchStatusCashierAvailableToReservedForbidden() {
+        when(diningTableRepository.findById(10)).thenReturn(Optional.of(table));
+
+        ApiException ex = assertThrows(ApiException.class,
+                () -> tableService.patchStatus(10, new TableStatusRequest(TableStatus.RESERVED), "cashier"));
+        assertEquals(403, ex.getStatus().value());
+        assertTrue(ex.getMessage().contains("liberar"));
+        verify(diningTableRepository, never()).save(any(DiningTable.class));
+    }
+
+    @Test
+    @DisplayName("Hardening RF-12: cashier no puede cancelar reserva (RESERVED a AVAILABLE, 403)")
+    void testPatchStatusCashierReservedToAvailableForbidden() {
+        table.setStatus(TableStatus.RESERVED);
+        when(diningTableRepository.findById(10)).thenReturn(Optional.of(table));
+
+        ApiException ex = assertThrows(ApiException.class,
+                () -> tableService.patchStatus(10, new TableStatusRequest(TableStatus.AVAILABLE), "cashier"));
+        assertEquals(403, ex.getStatus().value());
+        assertTrue(ex.getMessage().contains("liberar"));
+        verify(diningTableRepository, never()).save(any(DiningTable.class));
+    }
+
+    @Test
+    @DisplayName("Hardening RF-12: waiter mantiene el ciclo AVAILABLE a RESERVED (regresion)")
+    void testPatchStatusWaiterReservedToAvailableRegression() {
+        table.setStatus(TableStatus.RESERVED);
+        when(diningTableRepository.findById(10)).thenReturn(Optional.of(table));
+        when(customerOrderRepository.findByTableIdAndStatusIn(eq(10), anyList()))
+                .thenReturn(Collections.emptyList());
+        when(diningTableRepository.save(any(DiningTable.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        TableResponse response = tableService.patchStatus(10, new TableStatusRequest(TableStatus.AVAILABLE), "waiter");
+
+        assertEquals(TableStatus.AVAILABLE, response.status());
     }
 }

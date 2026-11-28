@@ -15,6 +15,9 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.context.SecurityContextHolder;
 
 import java.util.List;
 
@@ -100,9 +103,12 @@ class TableControllerTest {
     }
 
     @Test
-    @DisplayName("CH-M03-02: Cambiar estado de mesa")
+    @DisplayName("CH-M03-02: Cambiar estado de mesa (rol resuelto por SecurityUtils)")
     void testPatchStatus() {
-        when(tableService.patchStatus(10, new TableStatusRequest(TableStatus.RESERVED))).thenReturn(tableResponse);
+        SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken("mesonero1", "n/a",
+                        List.of(new SimpleGrantedAuthority("ROLE_waiter"))));
+        when(tableService.patchStatus(10, new TableStatusRequest(TableStatus.RESERVED), "waiter")).thenReturn(tableResponse);
 
         ResponseEntity<TableResponse> entity =
                 tableController.patchStatus(10, new TableStatusRequest(TableStatus.RESERVED));
@@ -117,5 +123,10 @@ class TableControllerTest {
         when(tableService.getTable(99)).thenThrow(ApiException.notFound("Mesa no encontrada"));
 
         assertThrows(ApiException.class, () -> tableController.getTable(99));
+    }
+
+    @org.junit.jupiter.api.AfterEach
+    void clearSecurityContext() {
+        SecurityContextHolder.clearContext();
     }
 }

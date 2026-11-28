@@ -520,7 +520,7 @@ Reglas obligatorias:
 * **Errores:** `404`; `409` `{"error": "No se puede desactivar la mesa: tiene una comanda activa"}`.
 
 #### 4.3.6 `PATCH /api/tables/{id}/status`
-* **Roles:** `admin`, `waiter`, `cashier`.
+* **Roles:** `admin`, `waiter`, `cashier`. **Ratificación hardening RBAC (27-11-2026, RF-12):** `admin` y `waiter` aplican todas las transiciones de §7.1; `cashier` solo puede **liberar** la mesa tras el cobro (`OCCUPIED→AVAILABLE`, `TO_BILL→AVAILABLE`); si intenta el ciclo `AVAILABLE↔RESERVED` u otra transición no-liberación → **403** `"El cajero solo puede liberar la mesa (transición a AVAILABLE)"` (guardia en `TableService.patchStatus`; el `@PreAuthorize` del controlador se mantiene como defensa en profundidad).
 * **Request `TableStatusRequest`:**
 
 | Campo | Tipo | Validación | Mensaje |
@@ -535,6 +535,7 @@ Reglas obligatorias:
   * `409` `"No se puede cambiar el estado de una mesa con comanda activa a AVAILABLE"`.
   * `409` `"La mesa ya se encuentra en estado OCCUPIED"` (transición al mismo estado).
   * `409` `"La mesa está inactiva"`.
+  * `403` `"El cajero solo puede liberar la mesa (transición a AVAILABLE)"` (solo `cashier`, hardening RF-12 27-11-2026).
 
 ### 4.4 Comandas — `/api/orders`
 
@@ -806,7 +807,7 @@ Fusiona la comanda origen dentro de la comanda destino `{id}`.
 | `POST/PUT/DELETE /api/sectors` | ✅ | ❌ | ❌ | ❌ |
 | `GET /api/tables`, `GET /api/tables/{id}` | ✅ | ✅ | ✅ | ✅ |
 | `POST/PUT/DELETE /api/tables` | ✅ | ❌ | ❌ | ❌ |
-| `PATCH /api/tables/{id}/status` | ✅ | ✅ | ❌ | ✅ |
+| `PATCH /api/tables/{id}/status` | ✅ | ✅ | ❌ | ✅ (solo liberación: `OCCUPIED`/`TO_BILL` → `AVAILABLE`; `AVAILABLE↔RESERVED` → `403`) |
 | `POST /api/orders` | ✅ | ✅ (solo a su nombre) | ❌ | ❌ |
 | `GET /api/orders`, `GET /api/orders/{id}`, `GET /api/orders/active` | ✅ | ✅ | ✅ | ✅ |
 | `PATCH /api/orders/{id}/status` | ✅ | ✅ (`OPEN→SENT`, `CANCELLED` con custodia) | ❌ | ✅ (`→PREBILL`, `PREBILL→OPEN`, `PREBILL→PAID`) |
@@ -1015,15 +1016,15 @@ Un lote vacío (`orders: []`) ⇒ `400` `"El lote de sincronización no puede es
 
 | Origen | Destino | Disparador | ¿Manual? | Efecto |
 | :--- | :--- | :--- | :---: | :--- |
-| `AVAILABLE` | `RESERVED` | `PATCH /api/tables/{id}/status` | Sí | Marca reserva manual (reservas formales fuera de alcance) |
-| `RESERVED` | `AVAILABLE` | `PATCH /api/tables/{id}/status` | Sí | Cancela la reserva manual |
+| `AVAILABLE` | `RESERVED` | `PATCH /api/tables/{id}/status` | Sí | Marca reserva manual (`admin`/`waiter`; `cashier` → `403`, hardening RF-12) |
+| `RESERVED` | `AVAILABLE` | `PATCH /api/tables/{id}/status` | Sí | Cancela la reserva manual (`admin`/`waiter`; `cashier` → `403`, hardening RF-12) |
 | `AVAILABLE` | `OCCUPIED` | `POST /api/orders` | No | Apertura de comanda (RF-13) |
 | `RESERVED` | `OCCUPIED` | `POST /api/orders` | No | **Prohibido** (RF-12 estricto, §11.4): primero debe pasar a `AVAILABLE` |
 | `OCCUPIED` | `TO_BILL` | `PATCH /api/orders/{id}/status` → `PREBILL` | No | Precuenta (M5 lo reutilizará) |
 | `TO_BILL` | `OCCUPIED` | `PATCH /api/orders/{id}/status` → `OPEN` | No | Reversión de precuenta |
 | `TO_BILL` | `AVAILABLE` | `PATCH /api/orders/{id}/status` → `PAID`/`CANCELLED` | No | Cobro o anulación de la comanda |
 | `OCCUPIED` | `AVAILABLE` | `PATCH /api/orders/{id}/status` → `CANCELLED`; `transfer`; `merge` | No | Liberación de la mesa |
-| `OCCUPIED` / `TO_BILL` | `AVAILABLE` | `PATCH /api/tables/{id}/status` | Sí | **Prohibido** si existe comanda activa → `409` |
+| `OCCUPIED` / `TO_BILL` | `AVAILABLE` | `PATCH /api/tables/{id}/status` | Sí | Liberación tras el cobro (`admin`/`waiter`/`cashier`); **Prohibido** si existe comanda activa → `409` |
 
 Transiciones inválidas → `409` `"Transición de estado no permitida: <ORIGEN> → <DESTINO>"`.
 Mismo estado → `409` `"La mesa ya se encuentra en estado <CODE>"`.
@@ -1495,7 +1496,7 @@ La tabla `reservations` del diccionario §2.4 **no** se implementa en esta fase.
 | POST | `/api/tables` | `admin` | Crear mesa |
 | PUT | `/api/tables/{id}` | `admin` | Actualizar mesa |
 | DELETE | `/api/tables/{id}` | `admin` | Desactivar mesa (soft delete) |
-| PATCH | `/api/tables/{id}/status` | `admin`/`waiter`/`cashier` | Cambiar estado de mesa |
+| PATCH | `/api/tables/{id}/status` | `admin`/`waiter`/`cashier` | Cambiar estado de mesa (`cashier`: solo liberación → `AVAILABLE`, hardening RF-12) |
 | POST | `/api/orders` | `admin`/`waiter` | Abrir comanda (RF-13, RN-06, RF-12) |
 | GET | `/api/orders` | autenticado | Listar comandas (`status`, `tableId`, `userId`) |
 | GET | `/api/orders/{id}` | autenticado | Obtener comanda con ítems |

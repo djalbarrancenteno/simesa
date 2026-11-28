@@ -79,7 +79,7 @@ Antes de dar por terminado cualquier módulo o hacer commit:
 | POST/PUT/DELETE | `/api/sectors` | admin | `DELETE` es físico y falla con 409 si hay mesas |
 | GET | `/api/tables?sectorId=&status=&isActive=` | todos | `status` en inglés; `activeOrderId` evita un GET extra |
 | POST/PUT/DELETE | `/api/tables` | admin | `DELETE` es **soft delete** (`isActive=false`) |
-| PATCH | `/api/tables/{id}/status` | admin, waiter, cashier | Body `{ "status": "RESERVED" }` |
+| PATCH | `/api/tables/{id}/status` | admin, waiter, cashier (solo liberación) | Body `{ "status": "AVAILABLE" \| "RESERVED" }`. admin/waiter: todas las transiciones de la matriz de mesas; **cashier solo libera tras el cobro** (`OCCUPIED→AVAILABLE`, `TO_BILL→AVAILABLE`); si cashier intenta `AVAILABLE↔RESERVED` → **403** `"El cajero solo puede liberar la mesa (transición a AVAILABLE)"` (hardening RBAC 27-11-2026, RF-12) |
 | POST | `/api/orders` | admin, waiter | Body con `clientUuid` para idempotencia; 201 nuevo / 200 replay |
 | GET | `/api/orders?status=&tableId=&userId=` | todos | Ordenado por `createdAt` DESC |
 | GET | `/api/orders/{id}` | todos | Incluye `items[]` con modificadores |

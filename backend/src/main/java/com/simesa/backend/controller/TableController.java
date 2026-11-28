@@ -5,6 +5,7 @@ import com.simesa.backend.dto.TableRequest;
 import com.simesa.backend.dto.TableResponse;
 import com.simesa.backend.dto.TableStatusRequest;
 import com.simesa.backend.model.enums.TableStatus;
+import com.simesa.backend.security.SecurityUtils;
 import com.simesa.backend.service.TableService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -70,10 +71,18 @@ public class TableController {
         return ResponseEntity.ok(tableService.deleteTable(id));
     }
 
+    /**
+     * Cambia el estado operativo de una mesa (CH-M03-02).
+     * <p>
+     * Hardening RBAC 27-11-2026 (RF-12): el rol se resuelve aquí y se entrega al
+     * servicio; {@code @PreAuthorize} se mantiene en admin+waiter+cashier como
+     * defensa en profundidad. El control fino (cajero = solo liberación) vive en
+     * {@code TableService.patchStatus}.
+     */
     @PatchMapping("/{id}/status")
     @PreAuthorize("hasAnyAuthority('ROLE_admin','ROLE_waiter','ROLE_cashier')")
     public ResponseEntity<TableResponse> patchStatus(@PathVariable Integer id,
                                                      @Valid @RequestBody TableStatusRequest request) {
-        return ResponseEntity.ok(tableService.patchStatus(id, request));
+        return ResponseEntity.ok(tableService.patchStatus(id, request, SecurityUtils.getCurrentUserRole()));
     }
 }

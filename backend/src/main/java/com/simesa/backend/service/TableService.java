@@ -125,12 +125,27 @@ public class TableService {
         return new MessageResponse("Mesa desactivada correctamente");
     }
 
-    /** Cambia el estado operativo de una mesa según la matriz §7.1 (CH-M03-02). */
+    /**
+     * Cambia el estado operativo de una mesa según la matriz §7.1 (CH-M03-02).
+     * <p>
+     * Hardening RBAC 27-11-2026 (RF-12): el rol llega desde el controlador
+     * ({@code SecurityUtils.getCurrentUserRole()}). {@code admin} y {@code waiter}
+     * pueden aplicar todas las transiciones; {@code cashier} solo puede LIBERAR
+     * la mesa tras el cobro (OCCUPIED→AVAILABLE, TO_BILL→AVAILABLE); el ciclo
+     * AVAILABLE↔RESERVED (gestión de reservas, RF-12) le responde 403.
+     */
     @Transactional
-    public TableResponse patchStatus(Integer id, TableStatusRequest request) {
+    public TableResponse patchStatus(Integer id, TableStatusRequest request, String role) {
         DiningTable table = diningTableRepository.findById(id)
                 .orElseThrow(() -> ApiException.notFound("Mesa no encontrada"));
         TableStatus target = request.status();
+        // Guardia RBAC: el cajero no gestiona disponibilidad ni reservas, solo libera.
+        if ("cashier".equals(role)
+                && !(TableStatus.AVAILABLE.equals(target)
+                     && (table.getStatus() == TableStatus.OCCUPIED || table.getStatus() == TableStatus.TO_BILL))) {
+            throw ApiException.forbidden(
+                    "El cajero solo puede liberar la mesa (transición a AVAILABLE)");
+        }
         if (!Boolean.TRUE.equals(table.getIsActive())) {
             throw ApiException.conflict("La mesa está inactiva");
         }
