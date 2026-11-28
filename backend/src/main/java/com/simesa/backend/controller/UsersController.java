@@ -1,6 +1,8 @@
 package com.simesa.backend.controller;
 
+import com.simesa.backend.dto.ChangePasswordRequest;
 import com.simesa.backend.dto.CreateUserRequest;
+import com.simesa.backend.dto.MessageResponse;
 import com.simesa.backend.dto.UpdateUserRequest;
 import com.simesa.backend.dto.UserResponse;
 import com.simesa.backend.service.UserService;
@@ -58,5 +60,16 @@ public class UsersController {
     public UserResponse updateUser(@PathVariable Integer id,
                                    @Valid @RequestBody UpdateUserRequest request) {
         return userService.updateUser(id, request);
+    }
+
+    /**
+     * CAMBIAR CONTRASEÑA - Solo ROLE_ADMIN (CH-M01-05, RF-03).
+     * @PreAuthorize("hasAuthority('ROLE_admin')")
+     */
+    @PostMapping("/{id}/password")
+    @PreAuthorize("hasAuthority('ROLE_admin')")
+    public MessageResponse changePassword(@PathVariable Integer id,
+                                          @Valid @RequestBody ChangePasswordRequest request) {
+        return userService.changePassword(id, request);
     }
 }

@@ -31,11 +31,14 @@ public class TerminalsController {
     }
 
     /**
-     * LISTAR TERMINALES - Roles: admin, waiter, kitchen, cashier (CH-M01-04 RBAC).
-     * @PreAuthorize("hasAuthority('ROLE_admin') or hasAuthority('ROLE_waiter') or hasAuthority('ROLE_kitchen') or hasAuthority('ROLE_cashier')")
+     * LISTAR TERMINALES - Solo ROLE_ADMIN (CH-M01-04 RBAC).
+     * (27-11-2026) Alineado con el filtro de seguridad: {@code /api/terminals/**}
+     * es admin-only en {@code SecurityConfig} (contrato §11.2), por lo que la
+     * defensa en profundidad exige la misma guardia aquí.
+     * @PreAuthorize("hasAuthority('ROLE_admin')")
      */
     @GetMapping
-    @PreAuthorize("hasAuthority('ROLE_admin') or hasAuthority('ROLE_waiter') or hasAuthority('ROLE_kitchen') or hasAuthority('ROLE_cashier')")
+    @PreAuthorize("hasAuthority('ROLE_admin')")
     public List<TerminalResponse> listTerminals() {
         return terminalService.listTerminals();
     }
