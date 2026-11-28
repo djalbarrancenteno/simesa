@@ -46,11 +46,37 @@ function promotionSchedule(promo: PromotionDto): string {
   return `${promo.startDate} a ${promo.endDate}${days.length > 0 ? ` · ${days}` : ''} · ${promo.timeStart.slice(0, 5)}–${promo.timeEnd.slice(0, 5)}`;
 }
 
-/** Texto del descuento. */
+/** Texto comercial del descuento. */
 function promotionDiscount(promo: PromotionDto): string {
   return promo.discountType === 'percentage'
     ? `${promo.discountValue}% de descuento`
     : `${promo.discountValue.toFixed(2)} Bs de descuento`;
+}
+
+/**
+ * Reconstruye el body COMPLETO que exige el servidor al actualizar una
+ * promoción: el PUT valida todos los campos (nombre, destino, descuento,
+ * vigencia y franja horaria), por lo que un body parcial con solo `isActive`
+ * sería rechazado. `isActiveOverride` permite alternar el estado sin perder
+ * el resto de la definición.
+ */
+export function promotionToRequest(
+  promo: PromotionDto,
+  isActiveOverride?: boolean,
+): CreatePromotionRequest {
+  return {
+    name: promo.name,
+    targetType: promo.targetType,
+    targetId: promo.targetId,
+    discountType: promo.discountType,
+    discountValue: promo.discountValue,
+    startDate: promo.startDate,
+    endDate: promo.endDate,
+    timeStart: promo.timeStart,
+    timeEnd: promo.timeEnd,
+    daysOfWeek: promo.daysOfWeek,
+    isActive: isActiveOverride ?? promo.isActive,
+  };
 }
 
 /**
@@ -124,7 +150,9 @@ export async function renderPromociones(content: HTMLElement): Promise<void> {
       text: promo.isActive ? 'Desactivar' : 'Activar',
     });
     toggleBtn.addEventListener('click', () => {
-      const request: UpdatePromotionRequest = { isActive: !promo.isActive };
+      // El servidor exige el body completo en el PUT: se reconstruye desde la
+      // promoción vigente alternando únicamente su estado activo.
+      const request: UpdatePromotionRequest = promotionToRequest(promo, !promo.isActive);
       void updatePromotion(promo.id, request)
         .then(() => {
           toast(promo.isActive ? 'Promoción desactivada.' : 'Promoción activada.', 'success');

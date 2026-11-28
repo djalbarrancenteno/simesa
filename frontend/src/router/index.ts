@@ -66,8 +66,10 @@ const routes: Record<string, RouteDef> = {
 /**
  * Alias de compatibilidad: rutas del esquema anterior que conservan su hash
  * pero reenvían a la pestaña correspondiente del área comercial nueva.
+ * `panel` redirige a la pantalla de entrada del rol.
  */
 const LEGACY_ALIASES: Record<string, string> = {
+  panel: '',
   cocina: '#/kds',
   reservas: '#/salon/reservas',
   usuarios: '#/administracion/usuarios',
@@ -126,19 +128,15 @@ async function dispatch(root: HTMLElement): Promise<void> {
   const home = homeHashForRole(user.role);
 
   // Con sesión, la raíz y el login llevan a la pantalla del rol.
-  if (name === '' || name === 'login' || name === 'panel') {
-    if (window.location.hash !== home) {
-      window.location.hash = home;
-      return;
-    }
-    void renderRoute(root, routes.salon, []);
+  if (name === '' || name === 'login') {
+    window.location.hash = home;
     return;
   }
 
-  // Compatibilidad de hashes antiguos.
+  // Compatibilidad de hashes antiguos (incluido #/panel → pantalla del rol).
   const alias = LEGACY_ALIASES[name];
   if (alias !== undefined) {
-    const target = alias === '' ? home : alias;
+    const target = alias.length > 0 ? alias : home;
     if (window.location.hash !== target) {
       window.location.hash = target;
       return;
