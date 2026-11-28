@@ -41,9 +41,6 @@ import static org.mockito.Mockito.when;
 class TerminalsControllerTest {
 
     private static final String ADMIN_ONLY = "hasAuthority('ROLE_admin')";
-    private static final String ALL_ROLES =
-            "hasAuthority('ROLE_admin') or hasAuthority('ROLE_waiter') or "
-                    + "hasAuthority('ROLE_kitchen') or hasAuthority('ROLE_cashier')";
     private static final String AUTHENTICATED = "isAuthenticated()";
 
     @Mock
@@ -134,7 +131,8 @@ class TerminalsControllerTest {
     @DisplayName("RF-04: expresiones @PreAuthorize por endpoint")
     void testPreAuthorizeExpressions() throws Exception {
         Method list = TerminalsController.class.getMethod("listTerminals");
-        assertEquals(ALL_ROLES, list.getAnnotation(PreAuthorize.class).value());
+        // (27-11-2026) Alineado con SecurityConfig: /api/terminals/** es admin-only.
+        assertEquals(ADMIN_ONLY, list.getAnnotation(PreAuthorize.class).value());
 
         Method create = TerminalsController.class.getMethod("createTerminal", CreateTerminalRequest.class);
         assertEquals(ADMIN_ONLY, create.getAnnotation(PreAuthorize.class).value());
