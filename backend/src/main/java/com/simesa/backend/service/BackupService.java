@@ -1,6 +1,9 @@
 package com.simesa.backend.service;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.util.FileSystemUtils;
@@ -23,11 +26,19 @@ import java.util.stream.*;
  * - Backup full diario a las 03:00 (RTO < 15 minutos)
  * <p>
  * Ejecuta pg_dump vía ProcessBuilder para generar dumps comprimidos de la base
- * de datos PostgreSQL. Los archivos se nombran según el patrón:
+ * de datos PostgreSQL (diseño heredado; desactivado en este despliegue H2).
+ * Los archivos se nombran según el patrón:
  * incremental_YYYYMMDD_HHmmss.json.gz y full_YYYYMMDD_HHmmss.sql.gz.
+ * <p>
+ * Para la base H2 del despliegue LAN (perfil prod) existe el respaldo nativo
+ * {@code BACKUP TO} (executeH2FileBackup): genera {@code simesa_YYYYMMDD_HHmmss.zip}
+ * en el directorio de backups, transaccionalmente válido sin detener el servidor,
+ * con retención por días según {@code backup.retention-days}.
  */
 @Service
 public class BackupService {
+
+    private static final Logger log = LoggerFactory.getLogger(BackupService.class);
 
     @Value("${backup.enabled:true}")
     private boolean enabled;
@@ -47,19 +58,29 @@ public class BackupService {
     @Value("${backup.full-cron:0 0 3 * * *}")
     private String fullCron;
 
-    /** Copia directa del archivo H2 (.mv.db): activa solo en perfil prod (RNF-10). */
+    /** Respaldo nativo H2 (BACKUP TO): activo solo en perfil prod (RNF-10). */
     @Value("${backup.h2-enabled:false}")
     private boolean h2Enabled;
 
-    /** Ruta del archivo de base H2 a copiar (relativa al directorio de trabajo). */
+    /** Ruta del archivo de base H2 (relativa al directorio de trabajo). */
     @Value("${backup.h2-db-path:data/simesa.mv.db}")
     private String h2DbPath;
 
-    /** Cron de la copia H2 horaria (RPO < 1 hora). */
+    /** Cron del respaldo H2 horario (RPO < 1 hora). */
     @Value("${backup.h2-cron:0 0 * * * *}")
     private String h2Cron;
 
+    /**
+     * Acceso JDBC a la misma base H2 configurada: la instrucción BACKUP TO se
+     * ejecuta en sesión y produce un .zip transaccionalmente válido.
+     */
+    private final JdbcTemplate jdbcTemplate;
+
     private Path backupBaseDir;
+
+    public BackupService(JdbcTemplate jdbcTemplate) {
+        this.jdbcTemplate = jdbcTemplate;
+    }
 
     /**
      * Inicializa el directorio de backups al inicio de la aplicación.
@@ -192,15 +213,19 @@ public class BackupService {
     }
 
     /**
-     * Backup del archivo H2 ({@code .mv.db}) por copia directa al directorio de
-     * respaldos (RNF-10). Solo activo con {@code backup.h2-enabled=true}
-     * (perfil prod): no depende de red ni de ejecutables externos.
+     * Respaldo consistente de H2 con la instrucción nativa {@code BACKUP TO}
+     * (RNF-10, hallazgo A-2 de la auditoría de seguridad). Solo activo con
+     * {@code backup.h2-enabled=true} (perfil prod): no depende de red ni de
+     * ejecutables externos.
      * <p>
-     * La copia es una instantánea del archivo en reposo aproximada (H2 escribe
-     * la mayoría de los cambios al hacer commit); para restaurar se detiene el
-     * servidor y se reemplaza {@code data/simesa.mv.db} con la copia.
-     * Archivo de salida: {@code simesa_YYYYMMDD_HHmmss.mv.db} en {@code backup.dir},
-     * con retención según {@code retention-days}.
+     * A diferencia de la copia directa del archivo {@code .mv.db} en caliente
+     * (inconsistente si había transacciones en vuelo), {@code BACKUP TO} se
+     * ejecuta en sesión contra la base y genera un {@code .zip} transaccionalmente
+     * válido SIN detener el servidor. H2 añade automáticamente la extensión
+     * {@code .zip} al nombre indicado. Archivo de salida:
+     * {@code simesa_YYYYMMDD_HHmmss.zip} en {@code backup.dir}, con retención
+     * según {@code retention-days}. Para restaurar: detener el servidor,
+     * descomprimir el .zip sobre {@code data/} y volver a iniciar.
      */
     @Scheduled(cron = "${backup.h2-cron:0 0 * * * *}")
     public void executeH2FileBackup() {
@@ -208,20 +233,43 @@ public class BackupService {
             return;
         }
         try {
-            Path source = Paths.get(h2DbPath).toAbsolutePath().normalize();
-            if (!Files.isRegularFile(source)) {
-                System.err.println("Backup H2 omitido: no existe la base " + source);
+            Path dbFile = Paths.get(h2DbPath).toAbsolutePath().normalize();
+            if (!Files.isRegularFile(dbFile)) {
+                log.warn("Backup H2 omitido: no existe la base de datos {} "
+                        + "(¿se arrancó el servidor desde deploy/?). Verifique la propiedad "
+                        + "backup.h2-db-path.", dbFile);
                 return;
             }
-            String timestamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss"));
-            Path backupFile = backupBaseDir.resolve("simesa_" + timestamp + ".mv.db");
             Files.createDirectories(backupBaseDir);
-            Files.copy(source, backupFile, StandardCopyOption.REPLACE_EXISTING);
-            String checksum = computeChecksum(backupFile);
-            System.out.println("Backup H2 ejecutado: " + backupFile + ", checksum SHA-256: " + checksum);
+            String timestamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss"));
+            // H2 BACKUP TO añade automáticamente la extensión .zip al nombre.
+            String backupTarget = backupBaseDir.resolve("simesa_" + timestamp + ".zip")
+                    .toString().replace('\\', '/');
+            jdbcTemplate.execute("BACKUP TO '" + backupTarget + "'");
+            Path zipFile = backupBaseDir.resolve("simesa_" + timestamp + ".zip");
+            if (!Files.isRegularFile(zipFile)) {
+                log.error("Backup H2 fallido: H2 no generó el archivo {}. "
+                        + "Revise el log de H2 y los permisos de escritura en {}.", zipFile, backupBaseDir);
+                return;
+            }
+            log.info("Backup H2 ejecutado con éxito (BACKUP TO nativo, transaccionalmente válido): "
+                    + "{} ({} bytes). Retención configurada: {} días.", zipFile, sizeOf(zipFile), retentionDays);
             cleanupOldBackups();
+        } catch (Exception e) {
+            // Mensaje accionable: el siguiente intento ocurre en el próximo ciclo del cron.
+            log.error("Backup H2 fallido: no se pudo generar el respaldo con BACKUP TO. "
+                            + "Verifique que el directorio de respaldos ({}) sea escribible y que la base "
+                            + "H2 esté accesible. Causa: {}",
+                    backupBaseDir, e.getMessage(), e);
+        }
+    }
+
+    /** Tamaño en bytes de un archivo (0 si no se puede leer). */
+    private long sizeOf(Path file) {
+        try {
+            return Files.size(file);
         } catch (IOException e) {
-            System.err.println("Error executing H2 file backup: " + e.getMessage());
+            return 0L;
         }
     }
 

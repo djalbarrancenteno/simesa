@@ -49,8 +49,8 @@ import java.util.UUID;
  * <p>
  * Volumen exacto del build integral:
  * <ul>
- *   <li>Usuarios: 1 por rol (admin re-normalizado cada arranque; mesonero, cajero
- *       y cocina con patrón {@code createIfAbsent}).</li>
+ *   <li>Usuarios: 1 por rol (los 4 con patrón {@code createIfAbsent}: no se
+ *       duplican ni se resetea su contraseña si ya existen).</li>
  *   <li>Mesas: 8 en 3 sectores — Salón (M-01..M-04), Terraza (T-01..T-03) y
  *       VIP (V-01); 6 AVAILABLE, 1 RESERVED (con reserva ACTIVE futura) y
  *       1 OCCUPIED (coherente con la orden abierta).</li>
@@ -191,9 +191,10 @@ public class DevDataSeeder implements CommandLineRunner {
     }
 
     /**
-     * Usuarios demo: 1 por rol. El {@code admin} se re-normaliza en cada arranque
-     * (patrón original); los operativos usan {@code createIfAbsent}: no se duplican
-     * ni se resetea su contraseña si ya existen.
+     * Usuarios demo: 1 por rol. Todos usan {@code createIfAbsent} (hallazgo A-1
+     * de la auditoría de seguridad): no se duplican y NO se re-normaliza el hash
+     * del admin si ya existe (antes se reseteaba admin/admin123 en cada
+     * arranque, pisando cualquier cambio de contraseña hecho por el operador).
      */
     private Map<String, User> seedUsers() {
         Role adminRole = roleRepository.findByName("admin")
@@ -205,30 +206,30 @@ public class DevDataSeeder implements CommandLineRunner {
         Role kitchenRole = roleRepository.findByName("kitchen")
                 .orElseGet(() -> saveSynced(roleRepository, new Role("kitchen", "Cocina/Barra: visualización y preparación de pedidos en pantalla KDS.")));
 
-        // admin: re-normalizado en cada arranque (contraseña y datos base).
-        User adminUser = userRepository.findByUsername("admin").orElseGet(User::new);
-        adminUser.setUsername("admin");
-        adminUser.setPasswordHash(passwordEncoder.encode("admin123"));
-        adminUser.setFullName("Administrador Principal");
-        adminUser.setRole(adminRole);
-        adminUser.setIsActive(true);
-        userRepository.save(adminUser);
-
         Map<String, User> users = new HashMap<>();
-        users.put("admin", adminUser);
+        users.put("admin", createIfAbsent("admin", "admin123", "Administrador Principal", adminRole));
         users.put("mesonero", createIfAbsent("mesonero", "mesonero123", "Mesonero de Pruebas", waiterRole));
         users.put("cajero", createIfAbsent("cajero", "cajero123", "Cajero de Pruebas", cashierRole));
         users.put("cocina", createIfAbsent("cocina", "cocina123", "Cocina de Pruebas", kitchenRole));
         return users;
     }
 
-    /** Crea el usuario operativo solo si no existe (no duplica ni resetea). */
+    /**
+     * Crea el usuario solo si no existe (no duplica ni resetea su contraseña).
+     * Aplica también al admin: la contraseña solo se siembra en el primer
+     * arranque; los cambios posteriores del operador se respetan (A-1).
+     */
     private User createIfAbsent(String username, String rawPassword, String fullName, Role role) {
-        return userRepository.findByUsername(username).orElseGet(() -> {
-            User user = new User(username, passwordEncoder.encode(rawPassword), fullName, role);
-            user.setIsActive(true);
-            return userRepository.save(user);
+        User user = userRepository.findByUsername(username).orElseGet(() -> {
+            User created = new User(username, passwordEncoder.encode(rawPassword), fullName, role);
+            created.setIsActive(true);
+            return userRepository.save(created);
         });
+        if (user.getId() != null) {
+            System.out.println("DevDataSeeder: usuario '" + username
+                    + "' ya existe, se conserva su contraseña actual");
+        }
+        return user;
     }
 
     /**
@@ -861,7 +862,8 @@ public class DevDataSeeder implements CommandLineRunner {
                 .filter(t -> t.getStatus() == TableStatus.RESERVED).count();
         long occupied = diningTableRepository.findAll().stream()
                 .filter(t -> t.getStatus() == TableStatus.OCCUPIED).count();
-        System.out.println("DevDataSeeder: usuarios demo listos (admin, mesonero, cajero, cocina)");
+        System.out.println("DevDataSeeder: usuarios demo listos (admin, mesonero, cajero, cocina; "
+                + "cada uno solo se crea si no existe y se conserva su contraseña)");
         System.out.println("DevDataSeeder: 3 sectores y 8 mesas (" + available + " AVAILABLE, "
                 + reserved + " RESERVED, " + occupied + " OCCUPIED)");
         System.out.println("DevDataSeeder: 2 áreas de preparación de ejemplo listas");

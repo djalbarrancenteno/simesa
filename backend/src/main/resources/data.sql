@@ -23,7 +23,7 @@ WHERE NOT EXISTS (SELECT 1 FROM roles WHERE name = 'cashier');
 --    El hash se verifica en la prueba SeedPasswordTest.
 INSERT INTO users (username, password_hash, full_name, role_id, is_active, created_at, updated_at, sync_status)
 SELECT 'admin',
-       '$2a$10$XURPShQNCsLjp1ESc2laoObo9QZDhxz73hJPaEv7/cBha4pk0AgP.',
+       '$2a$10$dJYdaY8fKO/kq5SRtYjG0e.Gi.WtaogeeQt.eZYujdUNiZZi0NjRm',
        'Administrador Principal',
        r.id,
        true,

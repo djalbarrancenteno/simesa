@@ -1,20 +1,35 @@
 =====================================================================
- SIMESA - Guía de despliegue LAN offline (v1.0)
+ SIMESA - Guía de despliegue LAN offline (v1.0.1)
 =====================================================================
 
 CONTENIDO DE ESTE DIRECTORIO
   simesa.jar          Servidor backend + PWA (SPA) embebida, perfil prod.
   .certs/simesa.p12   Certificado TLS autofirmado (PKCS12) para HTTPS 8443.
                       Clave del keystore: simesa-8443   (alias: simesa)
-  iniciar-simesa.bat  Script de arranque (java -jar + perfil prod).
+                      NOTA: el keystore NO se distribuye dentro del
+                      repositorio (excepción aceptada para LAN offline);
+                      se entrega por medio externo (USB/correo interno) y
+                      debe copiarse en deploy/.certs/ antes de arrancar.
+  iniciar-simesa.bat  Script de arranque (java -jar + perfil prod). Genera
+                      y carga el secreto JWT automáticamente.
   data/               (se crea al arrancar) Base de datos H2 persistente:
                       data/simesa.mv.db. NO borrar: contiene la operación.
-  backups/            (se crea al arrancar) Respaldo automático horario del
-                      .mv.db (simesa_AAAAMMDD_HHMMSS.mv.db), retención 30 días.
+  backups/            (se crea al arrancar) Respaldo automático horario
+                      consistente de H2 (simesa_AAAAMMDD_HHMMSS.zip),
+                      retención 30 días.
 
 REQUISITOS
   - Java 21 instalado en el equipo servidor (verificar con: java -version).
   - Red LAN local 192.168.x.x. No requiere Internet.
+  - El keystore TLS en deploy/.certs/simesa.p12 (ver CONTENIDO arriba).
+
+SECRETO JWT (seguridad de sesiones)
+  El secreto de firma de tokens se genera automáticamente la primera vez
+  que se ejecuta iniciar-simesa.bat y queda guardado en data\.jwt-secret.
+  NO borrar ese archivo: al regenerarse, todas las sesiones abiertas
+  quedan invalidadas. Si se pierde, se regenera al reiniciar el servidor
+  (los usuarios solo tendrán que volver a iniciar sesión). El secreto no
+  se muestra en pantalla nunca.
 
 PASO 1 - IP FIJA DEL SERVIDOR (Windows)
   Opción gráfica: Configuración > Red e Internet > Ethernet > Asignación IP >
@@ -28,26 +43,24 @@ PASO 1 - IP FIJA DEL SERVIDOR (Windows)
     New-NetIPAddress -InterfaceAlias "Ethernet" -IPAddress 192.168.0.100 `
       -PrefixLength 24 -DefaultGateway 192.168.0.1
 
-PASO 2 - ABRIR EL PUERTO EN EL FIREWALL DE WINDOWS
+PASO 2 - ABRIR EL PUERTO EN EL FIREWALL DE WINDOWS (solo 8443)
   Ejecutar en una consola de PowerShell como administrador:
     netsh advfirewall firewall add rule name="SIMESA 8443" dir=in action=allow ^
       protocol=TCP localport=8443
-    netsh advfirewall firewall add rule name="SIMESA 8080" dir=in action=allow ^
-      protocol=TCP localport=8080
   (Interfaz gráfica: Firewall de Windows Defender > Reglas de entrada >
-  Nueva regla > Puerto > TCP > 8443 y 8080 > Permitir la conexión.)
+  Nueva regla > Puerto > TCP > 8443 > Permitir la conexión.)
+  IMPORTANTE: abrir ÚNICAMENTE el 8443. El servidor solo habla HTTPS;
+  no existe fallback HTTP, así que no se debe abrir el 8080.
 
 PASO 3 - INICIAR EL SERVIDOR
   Doble clic en iniciar-simesa.bat (o ejecutarlo en consola). Debe quedar la
   ventana abierta; al cerrarla se detiene el servidor.
-  HTTPS: si existe .certs/simesa.p12 el servidor escucha en 8443 (TLS).
-         Si se borra el keystore, el fallback es HTTP en el puerto 8080.
+  HTTPS (obligatorio): si .certs/simesa.p12 no está presente, el arranque
+  se detiene con un error claro (no hay fallback HTTP en claro por
+  seguridad; en tal caso genere o recupere el keystore y reinicie).
 
 PASO 4 - ACCEDER DESDE OTROS EQUIPOS DE LA RED
-  Con certificado (recomendado):
     https://192.168.0.100:8443
-  Sin keystore (fallback):
-    http://192.168.0.100:8080
   ADVERTENCIA DEL CERTIFICADO AUTOFIRMADO: el navegador mostrará un aviso
   ("no es privado"/NET::ERR_CERT_AUTHORITY_INVALID). Es esperado: solo pulsar
   "Avanzado" > "Ir a 192.168.0.100 (no seguro)" para continuar. El tráfico
@@ -56,14 +69,18 @@ PASO 4 - ACCEDER DESDE OTROS EQUIPOS DE LA RED
 
 DATOS Y RESPALDOS
   Base de datos:   deploy/data/simesa.mv.db (H2 en archivo, se crea al arrancar).
-  Respaldos:       deploy/backups/ - copia horaria automática (RNF-10).
-  Para restaurar:  detener el servidor, reemplazar data/simesa.mv.db por la
-                   copia de backups/ y volver a iniciar.
+  Respaldos:       deploy/backups/ - respaldo horario automático consistente
+                   (instrucción nativa BACKUP TO de H2; RNF-10). Cada respaldo
+                   es un .zip válido sin detener el servidor.
+  Para restaurar:  detener el servidor, descomprimir el .zip de backups/
+                   sobre data/ (reemplaza simesa.mv.db) y volver a iniciar.
 
-CREDENCIALES DE DEMOSTRACIÓN (sembradas en el primer arranque)
+CREDENCIALES DE DEMOSTRACIÓN (sembradas solo en el primer arranque)
   admin    / admin123     Administrador (acceso total)
   mesonero / mesonero123  Mesonero (salón y comandas)
   cajero   / cajero123    Cajero (turnos, cobros y facturación)
   cocina   / cocina123    Cocina (pantalla KDS)
   Cambiar la contraseña del administrador tras la puesta en marcha.
+  NOTA: la contraseña del admin solo se siembra en el primer arranque; si
+  se cambia desde la aplicación, el cambio se conserva entre reinicios.
 =====================================================================

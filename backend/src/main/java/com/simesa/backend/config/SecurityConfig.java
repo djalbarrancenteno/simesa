@@ -111,8 +111,13 @@ public class SecurityConfig {
         // (M6 backlog / Fase 7.1 §5.1) La PWA necesita leer el nombre de archivo de las
         // exportaciones M6 (Content-Disposition) desde JavaScript en el navegador.
         configuration.setExposedHeaders(List.of("Content-Disposition"));
-        // Permitir también credentials para endpoints que requieran auth
-        configuration.setAllowCredentials(true);
+        // Hallazgo M-3 (auditoría de seguridad): allowCredentials(false). La PWA
+        // envía el token como cabecera Authorization: Bearer <jwt> de forma
+        // manual (no usa cookies ni credenciales implícitas), así que permitir
+        // credentials no aporta nada y solo amplía la superficie de ataque CSRF/
+        // exfiltración cross-origin. Los orígenes LAN 192.168.x.x se mantienen
+        // (requisito del proyecto: acceso desde la red local).
+        configuration.setAllowCredentials(false);
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/api/**", configuration);
         // El SPA servido por el backend llama a /api desde su propio origen; CORS

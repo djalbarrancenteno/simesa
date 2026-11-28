@@ -25,10 +25,11 @@ import java.nio.file.Paths;
  * por lo que este customizer decide en arranque:
  * <ul>
  *   <li>Si el keystore PKCS12 ({@code simesa.ssl.keystore}, por defecto
- *       {@code ../.certs/simesa.p12}, configurable) existe → el servidor escucha
+ *       {@code .certs/simesa.p12}, configurable) existe → el servidor escucha
  *       HTTPS en el puerto 8443 con ese certificado.</li>
- *   <li>Si no existe → fallback documentado: HTTP en el puerto 8080
- *       ({@code server.port} de {@code application.properties}).</li>
+ *   <li>Si NO existe → el arranque ABORTA con excepción clara (hallazgo M-2 de
+ *       la auditoría de seguridad): ya no existe el fallback HTTP 8080 en claro,
+ *       que expondría credenciales y tokens sin cifrar en la LAN.</li>
  * </ul>
  * En ambos casos el bind es {@code 0.0.0.0} (LAN) según {@code server.address}.
  */
@@ -40,7 +41,7 @@ public class ProdServerConfig {
     private static final Logger log = LoggerFactory.getLogger(ProdServerConfig.class);
 
     /** Ruta del keystore PKCS12 (relativa al directorio de trabajo del JAR). */
-    @Value("${simesa.ssl.keystore:../.certs/simesa.p12}")
+    @Value("${simesa.ssl.keystore:.certs/simesa.p12}")
     private String keystorePath;
 
     /** Contraseña del keystore (documentada en deploy/LEEME-DESPLIEGUE.txt). */
@@ -56,21 +57,30 @@ public class ProdServerConfig {
     private int httpsPort;
 
     /**
-     * Personaliza la fábrica de Tomcat: HTTPS 8443 si hay keystore, HTTP 8080 si no.
+     * Valida la presencia del keystore y personaliza la fábrica de Tomcat:
+     * HTTPS 8443 obligatorio. Sin keystore el arranque aborta (fail-fast).
      */
     @Bean
     public WebServerFactoryCustomizer<TomcatServletWebServerFactory> prodServerCustomizer() {
+        Path keystore = Paths.get(keystorePath).toAbsolutePath().normalize();
+        if (!Files.isRegularFile(keystore)) {
+            // Hallazgo M-2: sin TLS no se arranca nada (sin fallback HTTP en claro).
+            throw new IllegalStateException(
+                    "Fallo de arranque (seguridad): keystore TLS no encontrado en " + keystore + ". "
+                            + "El perfil prod exige HTTPS: genere un certificado con keytool, por ejemplo: "
+                            + "keytool -genkeypair -alias simesa -keyalg RSA -keysize 2048 "
+                            + "-validity 3650 -storetype PKCS12 -keystore .certs/simesa.p12 "
+                            + "-storepass simesa-8443 "
+                            + "-dname \"CN=<IP-o-host-del-servidor>, O=SIMESA, C=VE\" "
+                            + "(o distribuya un certificado emitido por su CA interna) y reinicie el "
+                            + "servidor desde el directorio deploy/.");
+        }
+        final String keystoreFile = keystore.toString();
+        log.info("Perfil prod: keystore encontrado en {}. Se activará HTTPS en el puerto {}.", keystoreFile, httpsPort);
         return factory -> {
-            Path keystore = Paths.get(keystorePath).toAbsolutePath().normalize();
-            if (Files.isRegularFile(keystore)) {
-                final String keystoreFile = keystore.toString();
-                factory.setPort(httpsPort);
-                factory.addConnectorCustomizers(connector -> enableHttps(connector, keystoreFile));
-                log.info("Perfil prod: HTTPS activado en puerto {} (keystore: {})", httpsPort, keystoreFile);
-            } else {
-                log.warn("Perfil prod: keystore no encontrado en {}. Fallback documentado: HTTP en puerto {}.",
-                        keystore, factory.getPort());
-            }
+            factory.setPort(httpsPort);
+            factory.addConnectorCustomizers(connector -> enableHttps(connector, keystoreFile));
+            log.info("Perfil prod: HTTPS activado en puerto {} (keystore: {})", httpsPort, keystoreFile);
         };
     }
 

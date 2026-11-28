@@ -38,3 +38,11 @@ deploy/backups/
 deploy/uploads/
 deploy/server*.log
 deploy/*.db
+
+# Keystore TLS (hallazgo M-1): material criptografico fuera del repositorio;
+# se distribuye por medio externo (ver deploy/LEEME-DESPLIEGUE.txt).
+deploy/.certs/
+
+# Secreto JWT persistente generado por iniciar-simesa.bat (hallazgo C-1);
+# cubierto por deploy/data/, se declara explicito por seguridad.
+deploy/data/.jwt-secret
