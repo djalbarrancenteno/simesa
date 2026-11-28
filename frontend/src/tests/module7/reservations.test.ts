@@ -202,15 +202,47 @@ describe('Módulo 7 - Reservas formales', () => {
     expect(error.message).toBe('La mesa está ocupada: no se puede convertir la reserva');
   }, 30_000);
 
-  it('RBAC RN-R8: cajero crea reservas (201) pero NO puede convertir → 403', async () => {
+  it('RBAC RN-R8: cajero SOLO LECTURA en reservas; crear/editar/cancelar/convertir → 403', async () => {
+    // La reserva de prueba la crea admin (el cajero ya no puede crear reservas).
     const table = await newTable();
+    const reservation = await newFutureReservation(table.id);
     await login('cajero', 'cajero123');
     try {
-      const reservation = await newFutureReservation(table.id);
-      const error = await expectApiError(
+      // GET listado: lectura permitida (200) para el cajero.
+      const list = await listReservations();
+      expect(Array.isArray(list)).toBe(true);
+      const byTable = await listReservations({ tableId: table.id });
+      expect(byTable.some((r) => r.id === reservation.id)).toBe(true);
+
+      // POST crear → 403 (antes era 201 con la matriz antigua).
+      const createError = await expectApiError(
+        createReservation({
+          tableId: table.id,
+          clientName: `Cajero-${suffix()}`,
+          reservationTime: new Date(Date.now() + 2 * 3600e3).toISOString(),
+        }),
+      );
+      expect(createError.status).toBe(403);
+
+      // PUT editar → 403.
+      const updateError = await expectApiError(
+        updateReservation(reservation.id, {
+          tableId: table.id,
+          clientName: `Cajero-Editado-${suffix()}`,
+          reservationTime: new Date(Date.now() + 3 * 3600e3).toISOString(),
+        }),
+      );
+      expect(updateError.status).toBe(403);
+
+      // DELETE cancelar → 403.
+      const cancelError = await expectApiError(cancelReservation(reservation.id));
+      expect(cancelError.status).toBe(403);
+
+      // POST convertir a comanda → 403 (exclusivo de admin/waiter).
+      const convertError = await expectApiError(
         convertReservation(reservation.id, { clientUuid: newClientUuid(), dinersCount: 2 }),
       );
-      expect(error.status).toBe(403);
+      expect(convertError.status).toBe(403);
     } finally {
       await login('admin', 'admin123');
     }

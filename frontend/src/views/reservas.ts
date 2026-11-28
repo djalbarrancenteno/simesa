@@ -39,7 +39,9 @@ export async function renderReservas(content: HTMLElement): Promise<void> {
   );
 
   const user = getCurrentUser();
-  const canWrite = user?.role === 'admin' || user?.role === 'waiter' || user?.role === 'cashier';
+  // RBAC hardened: el cajero es SOLO LECTURA en reservas (crear/editar/cancelar
+  // devuelven 403); la escritura queda exclusiva de admin y mesonero.
+  const canWrite = user?.role === 'admin' || user?.role === 'waiter';
   const canConvert = user?.role === 'admin' || user?.role === 'waiter';
 
   /* ------------------------------ Barras superiores ------------------------------ */
