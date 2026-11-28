@@ -47,6 +47,18 @@ public class BackupService {
     @Value("${backup.full-cron:0 0 3 * * *}")
     private String fullCron;
 
+    /** Copia directa del archivo H2 (.mv.db): activa solo en perfil prod (RNF-10). */
+    @Value("${backup.h2-enabled:false}")
+    private boolean h2Enabled;
+
+    /** Ruta del archivo de base H2 a copiar (relativa al directorio de trabajo). */
+    @Value("${backup.h2-db-path:data/simesa.mv.db}")
+    private String h2DbPath;
+
+    /** Cron de la copia H2 horaria (RPO < 1 hora). */
+    @Value("${backup.h2-cron:0 0 * * * *}")
+    private String h2Cron;
+
     private Path backupBaseDir;
 
     /**
@@ -180,6 +192,40 @@ public class BackupService {
     }
 
     /**
+     * Backup del archivo H2 ({@code .mv.db}) por copia directa al directorio de
+     * respaldos (RNF-10). Solo activo con {@code backup.h2-enabled=true}
+     * (perfil prod): no depende de red ni de ejecutables externos.
+     * <p>
+     * La copia es una instantánea del archivo en reposo aproximada (H2 escribe
+     * la mayoría de los cambios al hacer commit); para restaurar se detiene el
+     * servidor y se reemplaza {@code data/simesa.mv.db} con la copia.
+     * Archivo de salida: {@code simesa_YYYYMMDD_HHmmss.mv.db} en {@code backup.dir},
+     * con retención según {@code retention-days}.
+     */
+    @Scheduled(cron = "${backup.h2-cron:0 0 * * * *}")
+    public void executeH2FileBackup() {
+        if (!h2Enabled) {
+            return;
+        }
+        try {
+            Path source = Paths.get(h2DbPath).toAbsolutePath().normalize();
+            if (!Files.isRegularFile(source)) {
+                System.err.println("Backup H2 omitido: no existe la base " + source);
+                return;
+            }
+            String timestamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss"));
+            Path backupFile = backupBaseDir.resolve("simesa_" + timestamp + ".mv.db");
+            Files.createDirectories(backupBaseDir);
+            Files.copy(source, backupFile, StandardCopyOption.REPLACE_EXISTING);
+            String checksum = computeChecksum(backupFile);
+            System.out.println("Backup H2 ejecutado: " + backupFile + ", checksum SHA-256: " + checksum);
+            cleanupOldBackups();
+        } catch (IOException e) {
+            System.err.println("Error executing H2 file backup: " + e.getMessage());
+        }
+    }
+
+    /**
      * Computa el checksum SHA-256 de un archivo y lo devuelve en hexadecimal.
      */
     private String computeChecksum(Path file) {
@@ -220,7 +266,7 @@ public class BackupService {
             try (var stream = Files.list(backupBaseDir)) {
                 stream.filter(path -> {
                     String fileName = path.getFileName().toString();
-                    return Files.isRegularFile(path) && (fileName.startsWith("incremental_") || fileName.startsWith("full_"));
+                    return Files.isRegularFile(path) && (fileName.startsWith("incremental_") || fileName.startsWith("full_") || fileName.startsWith("simesa_"));
                 })
                         .forEach(path -> {
                             try {

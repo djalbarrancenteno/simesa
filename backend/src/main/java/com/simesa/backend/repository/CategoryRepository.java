@@ -5,6 +5,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
+import java.util.Optional;
 
 /**
  * Repositorio de la entidad {@link Category} (tabla {@code categories}).
@@ -16,6 +17,9 @@ public interface CategoryRepository extends JpaRepository<Category, Integer> {
     List<Category> findByIsActiveTrue();
 
     List<Category> findByNameContainingIgnoreCaseAndIsActiveTrue(String name);
+
+    /** Búsqueda por nombre exacto (clave natural única): sembrado idempotente. */
+    Optional<Category> findByName(String name);
 
     boolean existsByNameAndIsActiveTrue(String name);
 

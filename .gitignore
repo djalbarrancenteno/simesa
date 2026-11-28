@@ -31,3 +31,10 @@ frontend/full_output.txt
 frontend/output.txt
 frontend/tsc-errors.txt
 frontend/view_errors.txt
+
+# Entregable de despliegue: datos, respaldos y artefactos locales no se versionan
+deploy/data/
+deploy/backups/
+deploy/uploads/
+deploy/server*.log
+deploy/*.db

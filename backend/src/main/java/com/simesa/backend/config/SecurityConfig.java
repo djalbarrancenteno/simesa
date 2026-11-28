@@ -65,8 +65,11 @@ public class SecurityConfig {
                         .requestMatchers("/api/users/**", "/api/terminals/**").hasAuthority("ROLE_admin")
                         // Contrato: el resto de la API requiere autenticación
                         .requestMatchers("/api/**").authenticated()
-                        // Fuera de /api no hay endpoints; se deniega por defecto.
-                        .anyRequest().denyAll())
+                        // Fuera de /api solo se sirve el SPA (frontend compilado en
+                        // resources/static): index.html, assets y el forward de
+                        // SpaForwardController. Se permite el acceso público porque no
+                        // expone datos; la API sigue protegida por JWT.
+                        .anyRequest().permitAll())
                 .exceptionHandling(ex -> ex
                         .authenticationEntryPoint(new RestAuthenticationEntryPoint())
                         .accessDeniedHandler(new RestAccessDeniedHandler()))
@@ -90,18 +93,19 @@ public class SecurityConfig {
      * Orígenes CORS permitidos para la PWA y redes LAN (propiedad {@code cors.allowed-origins},
      * separados por coma). Por defecto acepta la red LAN 192.168.x.x para desarrollo en LAN.
      * También mantiene el origen de desarrollo localhost:5173 como fallback.
+     * Se resuelven con {@code allowedOriginPatterns} para que los comodines de red
+     * (p. ej. {@code https://192.168.*:*}) funcionen en el perfil prod.
      */
     @Bean
     public CorsConfigurationSource corsConfigurationSource(
-            @Value("${cors.allowed-origins:https://192.168.1.1:8080,http://localhost:5173}") String allowedOrigins) {
+            @Value("${cors.allowed-origins:https://192.168.*:*,http://192.168.*:*,http://localhost:5173}") String allowedOrigins) {
         CorsConfiguration configuration = new CorsConfiguration();
-        // Aceptar origen único o rango de red 192.168.x.x
+        // Aceptar origen único o rango de red 192.168.x.x (patrones de origen: se
+        // expanden a cualquier host/puerto de la LAN 192.168.*).
         List<String> origins = Arrays.stream(allowedOrigins.split(","))
                 .map(String::trim)
                 .toList();
-        // Expandir el rango 192.168.x.x a una lista flexible:
-        // Permitimos cualquier origen que coincida con 192.168.*
-        configuration.setAllowedOrigins(origins);
+        configuration.setAllowedOriginPatterns(origins);
         configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"));
         configuration.setAllowedHeaders(List.of("Authorization", "Content-Type"));
         // (M6 backlog / Fase 7.1 §5.1) La PWA necesita leer el nombre de archivo de las
@@ -111,6 +115,8 @@ public class SecurityConfig {
         configuration.setAllowCredentials(true);
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/api/**", configuration);
+        // El SPA servido por el backend llama a /api desde su propio origen; CORS
+        // se mantiene solo en la API y cubre clientes PWA en desarrollo (5173).
         return source;
     }
 }

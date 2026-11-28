@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="SIMESA">
+  <rect width="512" height="512" fill="#0f766e"/>
+  <g fill="#ffffff">
+    <rect x="189" y="98" width="180" height="45"/>
+    <rect x="144" y="143" width="45" height="45"/>
+    <rect x="144" y="188" width="45" height="45"/>
+    <rect x="189" y="233" width="135" height="45"/>
+    <rect x="324" y="278" width="45" height="45"/>
+    <rect x="324" y="323" width="45" height="45"/>
+    <rect x="144" y="368" width="180" height="45"/>
+  </g>
+</svg>

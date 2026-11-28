@@ -44,5 +44,8 @@ export default defineConfig({
     outDir: 'dist',
     emptyOutDir: true,
     assetsDir: 'assets',
+    // Rutas relativas (./) para que el bundle funcione también servido desde el
+    // backend Spring Boot (backend/src/main/resources/static) en la LAN.
+    base: './',
   },
 })
