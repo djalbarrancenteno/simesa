@@ -43,14 +43,14 @@ interface LoadOptions {
   syncedAt?: number;
 }
 
-/** Gestión de cuentas de usuario — CH-M01-05 (solo rol admin, RF-03). */
+/** Gestión de cuentas de usuario y control de acceso (solo administración). */
 export async function renderUsuarios(content: HTMLElement): Promise<void> {
   clear(content);
-  content.appendChild(el('h1', { class: 'page-title', text: 'Usuarios' }));
+  content.appendChild(el('h2', { class: 'section-title', text: 'Cuentas de usuario' }));
   content.appendChild(
     el('p', {
       class: 'page-subtitle',
-      text: 'Gestión de cuentas de usuario y control de acceso basado en roles (RF-03).',
+      text: 'Alta de personal, roles y activación de cuentas.',
     }),
   );
 
@@ -132,7 +132,7 @@ function renderUsersTable(container: HTMLElement, rows: readonly UserRow[], opti
 
   const table = el('table', { class: 'table' });
   const headRow = el('tr');
-  for (const title of ['Usuario', 'Nombre completo', 'Rol', 'Estado', 'Creado (UTC)', 'Acciones']) {
+  for (const title of ['Usuario', 'Nombre completo', 'Rol', 'Estado', 'Registrado', 'Acciones']) {
     headRow.appendChild(el('th', { scope: 'col', text: title }));
   }
   table.appendChild(el('thead', {}, [headRow]));

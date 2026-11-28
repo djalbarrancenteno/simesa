@@ -1,8 +1,8 @@
 import { ApiError, errorMessage, isOffline } from '../api/http';
-import { closeCashShift, getActiveCashShift, openCashShift } from '../api/cashShifts';
+import { closeCashShift, getActiveCashShift, listCashShifts, openCashShift } from '../api/cashShifts';
 import { collectPayment, generatePrebill, getInvoice, listInvoices, voidInvoice } from '../api/invoices';
 import { listOrders } from '../api/orders';
-import { getSystemConfig, updateSystemConfig } from '../api/systemConfig';
+import { getSystemConfig } from '../api/systemConfig';
 import type {
   CashShiftDto,
   CashShiftSummaryDto,
@@ -14,8 +14,6 @@ import type {
   PaymentMethod,
   PaymentRequestItem,
   PrebillDto,
-  SystemConfigDto,
-  SystemConfigRequest,
 } from '../api/types';
 import { INVENTORY_ACTIONS, PAYMENT_METHODS } from '../api/types';
 import { getCurrentUser } from '../auth/session';
@@ -27,6 +25,7 @@ import {
   saveInvoicesCache,
   saveSystemConfigCache,
 } from '../db';
+import { tabStrip } from '../ui/tabs';
 import {
   el,
   clear,
@@ -41,8 +40,9 @@ import {
 } from '../ui/dom';
 import type { FieldHandle } from '../ui/dom';
 import { confirmDialog, openDialog } from '../ui/dialog';
+import { renderReportesCaja } from './reportes';
 
-/** Banner informativo de microcorte: la caché de caja es SOLO LECTURA. */
+/** Aviso de microcorte: la caja es 100 % en línea y su caché es solo lectura. */
 const OFFLINE_NOTICE =
   'Sin conexión: mostrando el último turno conocido. Las operaciones de caja requieren conexión.';
 
@@ -88,7 +88,7 @@ function kvRow(label: string, value: string): HTMLElement {
   ]);
 }
 
-/** Bloque de identidad fiscal embebido en comprobantes (fuente: precuenta/config). */
+/** Bloque de identidad del establecimiento embebido en comprobantes. */
 function buildCompanyBlock(company: CompanyDto): HTMLElement {
   return el('div', { class: 'receipt-company' }, [
     el('strong', { text: company.companyName }),
@@ -97,7 +97,7 @@ function buildCompanyBlock(company: CompanyDto): HTMLElement {
   ]);
 }
 
-/** Filas del resumen de cobros del turno (CashShiftSummaryDto); presentación idéntica en card y acta. */
+/** Filas del resumen de cobros del turno; presentación idéntica en tarjeta y acta. */
 function buildSummaryRows(summary: CashShiftSummaryDto): HTMLElement {
   return el('div', { class: 'receipt' }, [
     kvRow('Facturas emitidas:', String(summary.invoicesCount)),
@@ -129,7 +129,7 @@ function orderBadgeClass(status: string): string {
 /**
  * Impresión web estándar sin librerías: crea `#print-area` en el body, lo
  * rellena con el título y el contenido clonado, invoca `window.print()` y lo
- * elimina en `afterprint` (con resguardo por temporizador).
+ * elimina al terminar.
  */
 function printReceipt(title: string, node: HTMLElement): void {
   const area = document.createElement('div');
@@ -148,106 +148,124 @@ function printReceipt(title: string, node: HTMLElement): void {
 }
 
 /**
- * Caja y Facturación (Módulo 5, RF-21…RF-35): turnos con arqueo (RN-08),
- * cobros multimoneda con IGTF y vuelto server-side (RN-02), facturación con
- * anulación admin-only (RN-07) y parámetros fiscales (RF-30/RF-31).
- * Caja es 100 % online: la caché IndexedDB es solo lectura para microcortes.
+ * Caja y Facturación: turnos con arqueo, cuentas por cobrar con liquidación
+ * multimoneda (Bs/USD con IVA e IGTF según el método), comprobantes con
+ * correlativo asignado por el servidor y anulación exclusiva del
+ * administrador. La caja opera 100 % en línea: sin turno abierto no se
+ * puede cobrar.
  */
 export async function renderCaja(content: HTMLElement, params: string[] = []): Promise<void> {
   const user = getCurrentUser();
   const isAdmin = user?.role === 'admin';
-  // Enlace directo desde comanda: #/caja/{orderId}.
-  let preselectedOrderId = params.length > 0 && Number.isFinite(Number(params[0])) ? Number(params[0]) : null;
+  // Enlace directo desde la comanda: #/caja/{número de comanda}.
+  let preselectedOrderId =
+    params.length > 0 && Number.isFinite(Number(params[0])) ? Number(params[0]) : null;
 
   renderLoading(content, 'Cargando caja…');
 
-  const toolbar = el('div', { class: 'toolbar' });
-  const refreshBtn = el('button', { class: 'btn btn-ghost', type: 'button', text: 'Actualizar' });
-  toolbar.appendChild(refreshBtn);
+  /* ------------------------------- Cabecera ------------------------------ */
+  const rateChip = el('span', { class: 'badge badge-muted', text: 'Tasa BCV: …' });
+  void loadRateChip();
 
-  const shiftSection = el('section');
-  const ordersSection = el('section');
-  const invoicesSection = el('section');
-  const configSection = el('section');
+  const head = el('div', { class: 'page-head' }, [
+    el('h1', { class: 'page-title', text: 'Caja y Facturación' }),
+    el('p', { class: 'page-subtitle', text: 'Turnos de caja, cobros multimoneda y comprobantes.' }),
+    rateChip,
+  ]);
+  content.innerHTML = '';
+  content.appendChild(head);
 
-  clear(content);
-  content.appendChild(el('h1', { class: 'page-title', text: 'Caja y Facturación' }));
-  content.appendChild(
-    el('p', {
-      class: 'page-subtitle',
-      text: 'Turno de caja, cobros multimoneda, facturación y parámetros fiscales (Módulo 5).',
-    }),
+  /* ------------------------------- Pestañas ------------------------------ */
+  const tabHost = el('div');
+  const tabs = tabStrip(
+    [
+      { key: 'turnos', label: 'Turnos y Cobros' },
+      { key: 'cuentas', label: 'Cuentas por Cobrar' },
+      { key: 'reportes', label: 'Reportes de Caja' },
+    ],
+    preselectedOrderId !== null ? 'cuentas' : 'turnos',
+    (key) => showTab(key),
   );
-  content.append(toolbar, shiftSection, ordersSection, invoicesSection, configSection);
-
-  refreshBtn.addEventListener('click', () => {
-    void reloadAll();
-  });
-
-  /** Turno activo (real o cacheado) vigente en el último recargado. */
+  content.appendChild(tabs.element);
+  content.appendChild(tabHost);
+  let currentTab = preselectedOrderId !== null ? 'cuentas' : 'turnos';
+  /** Turno activo vigente (para el historial de comprobantes del turno). */
   let currentShift: CashShiftDto | null = null;
-  /** Ids de comandas cobrables de la última lista cargada (para el enlace directo). */
-  let collectibleIds: number[] = [];
 
-  await reloadAll();
+  function showTab(key: string): void {
+    currentTab = key;
+    tabs.setActive(key);
+    tabHost.innerHTML = '';
+    if (key === 'turnos') {
+      void renderTurnosTab(tabHost);
+    } else if (key === 'cuentas') {
+      void renderCuentasTab(tabHost);
+    } else {
+      void renderReportesTab(tabHost);
+    }
+  }
 
-  /* ------------------------- Orquestación de secciones ------------------------- */
-
-  async function reloadAll(): Promise<void> {
-    const shift = await loadShift();
-    // loadCollectibleOrders nunca rechaza (maneja sus propios errores).
-    const orders = await loadCollectibleOrders();
-    await Promise.allSettled([loadInvoicesList(), loadConfigCard()]);
-    // Enlace directo #/caja/{orderId}: una sola vez, con turno abierto y comanda cobrable.
-    if (preselectedOrderId !== null) {
-      const target = preselectedOrderId;
-      preselectedOrderId = null;
-      if (shift !== null && shift.status === 'OPEN' && orders.includes(target)) {
-        void onCollect(target);
+  /** Tasa BCV vigente para el encabezado (lectura; la edición es de administración). */
+  async function loadRateChip(): Promise<void> {
+    try {
+      const config = await getSystemConfig();
+      void saveSystemConfigCache(config).catch(() => undefined);
+      rateChip.textContent = `Tasa BCV: 1 USD = ${fmt(config.exchangeRate)} Bs · IVA ${config.ivaPercentage}% · IGTF ${config.igtfPercentage}%`;
+    } catch {
+      const cached = await getSystemConfigCache().catch(() => undefined);
+      if (cached) {
+        rateChip.textContent = `Tasa BCV: 1 USD = ${fmt(cached.exchangeRate)} Bs (guardada)`;
+      } else {
+        rateChip.textContent = 'Tasa BCV no disponible';
       }
     }
   }
 
-  /* ----------------------------- Sección 1: turno ----------------------------- */
+  /* ============================ Pestaña Turnos ============================ */
+
+  async function renderTurnosTab(host: HTMLElement): Promise<void> {
+    const shiftSection = el('section');
+    const invoicesSection = el('section');
+    host.append(shiftSection, invoicesSection);
+    currentShift = await loadShiftCard(shiftSection);
+    await loadInvoicesList(invoicesSection);
+  }
 
   /**
-   * Turno de caja del usuario: real, formulario de apertura (404) o caché de
-   * solo lectura ante microcortes (la emisión fiscal exige conexión).
+   * Turno de caja del usuario: real, formulario de apertura (sin turno) o
+   * caché de solo lectura ante microcortes (la emisión exige conexión).
    */
-  async function loadShift(): Promise<CashShiftDto | null> {
-    clear(shiftSection);
-    shiftSection.appendChild(el('h2', { class: 'section-title', text: 'Turno de caja' }));
+  async function loadShiftCard(section: HTMLElement): Promise<CashShiftDto | null> {
+    clear(section);
+    section.appendChild(el('h2', { class: 'section-title', text: 'Turno de caja' }));
     try {
       const shift = await getActiveCashShift();
       void saveActiveCashShiftCache(shift).catch(() => undefined);
-      currentShift = shift;
-      renderShiftCard(shift, false);
+      renderShiftCard(section, shift, false);
       return shift;
     } catch (error) {
       if (error instanceof ApiError && error.status === 404 && !isOffline(error)) {
-        currentShift = null;
-        renderOpenShiftForm();
+        renderOpenShiftForm(section);
         return null;
       }
-      // Fallo de red: caché de solo lectura filtrada por operador (B-1: nunca
-      // mostrar el turno OPEN cacheado de otro cajero en una tablet compartida).
+      // Fallo de red: caché de solo lectura filtrada por operador (nunca se
+      // muestra el turno abierto de otro cajero en un equipo compartido).
       const cached = await getActiveCashShiftCache(getCurrentUser()?.id).catch(() => undefined);
       if (cached && cached.status === 'OPEN') {
-        currentShift = cached;
-        shiftSection.appendChild(noticeBanner('warn', OFFLINE_NOTICE));
-        renderShiftCard(cached, true);
+        section.appendChild(noticeBanner('warn', OFFLINE_NOTICE));
+        renderShiftCard(section, cached, true);
         return cached;
       }
-      renderError(shiftSection, errorMessage(error), () => void loadShift());
+      renderError(section, errorMessage(error), () => void renderTurnosTab(tabHost));
       return null;
     }
   }
 
-  /** Card del turno abierto con los agregados del resumen (calculados por el backend). */
-  function renderShiftCard(shift: CashShiftDto, readOnly: boolean): void {
+  /** Tarjeta del turno abierto con los agregados calculados por el servidor. */
+  function renderShiftCard(section: HTMLElement, shift: CashShiftDto, readOnly: boolean): void {
     const card = el('div', { class: 'card' });
     card.appendChild(el('h3', { class: 'card-title', text: `Turno #${shift.id}` }));
-    const meta = el('div', { class: 'toolbar' }, [
+    const meta = el('div', { class: 'order-summary' }, [
       el('span', { class: shift.status === 'OPEN' ? 'badge badge-ok' : 'badge badge-muted', text: shift.statusLabel }),
       el('span', { text: `Cajero: ${shift.userFullName}` }),
       el('span', { text: `Apertura: ${formatUtc(shift.openedAt)}` }),
@@ -264,34 +282,37 @@ export async function renderCaja(content: HTMLElement, params: string[] = []): P
         card.appendChild(
           el('div', { class: 'receipt-row' }, [
             el('span', { class: 'muted', text: 'Diferencia del arqueo:' }),
-            el('span', { class: differenceBadgeClass(shift.difference), text: `${shift.differenceLabel} (${fmt(shift.difference)} Bs)` }),
+            el('span', {
+              class: differenceBadgeClass(shift.difference),
+              text: `${shift.differenceLabel} (${fmt(shift.difference)} Bs)`,
+            }),
           ]),
         );
       }
     }
 
-    const summary = shift.summary;
-    if (summary) {
-      card.appendChild(buildSummaryRows(summary));
-    }
+    if (shift.summary) card.appendChild(buildSummaryRows(shift.summary));
 
     if (!readOnly && shift.status === 'OPEN') {
       const closeBtn = el('button', { class: 'btn btn-primary', type: 'button', text: 'Cerrar turno con arqueo' });
       closeBtn.addEventListener('click', () => void openCloseShiftDialog(shift));
       card.appendChild(closeBtn);
     }
-    shiftSection.appendChild(card);
+    section.appendChild(card);
   }
 
-  /** Formulario de apertura (404 de GET /cash-shifts/active). Campos opcionales. */
-  function renderOpenShiftForm(): void {
+  /** Formulario de apertura (el servidor responde 404 sin turno activo). */
+  function renderOpenShiftForm(section: HTMLElement): void {
     const card = el('div', { class: 'card' });
-    card.appendChild(el('h3', { class: 'card-title', text: 'No hay turno abierto' }));
+    card.appendChild(el('h3', { class: 'card-title', text: 'Sin turno abierto' }));
     card.appendChild(
-      el('p', { class: 'muted', text: 'Abra un turno de caja para poder cobrar comandas (un turno abierto por cajero).' }),
+      el('p', {
+        class: 'muted',
+        text: 'Abra su turno de caja para poder cobrar comandas (un turno abierto por cajero).',
+      }),
     );
-    const lcuField = textField('Fondo inicial en Bs (LCU)', { type: 'number', placeholder: '0.00' });
-    const fcField = textField('Fondo inicial en divisas (FC)', { type: 'number', placeholder: '0.00' });
+    const lcuField = textField('Fondo inicial en Bs', { type: 'number', placeholder: '0.00' });
+    const fcField = textField('Fondo inicial en divisas', { type: 'number', placeholder: '0.00' });
     const openBtn = el('button', { class: 'btn btn-primary', type: 'button', text: 'Abrir turno' });
     openBtn.addEventListener('click', () => {
       const request: { initialCashLcu?: number; initialCashFc?: number } = {};
@@ -304,7 +325,7 @@ export async function renderCaja(content: HTMLElement, params: string[] = []): P
       openCashShift(request)
         .then(() => {
           toast('Turno de caja abierto.', 'success');
-          void reloadAll();
+          void showTab(currentTab);
         })
         .catch((error: unknown) => {
           openBtn.disabled = false;
@@ -312,7 +333,7 @@ export async function renderCaja(content: HTMLElement, params: string[] = []): P
         });
     });
     card.append(lcuField.wrap, fcField.wrap, openBtn);
-    shiftSection.appendChild(card);
+    section.appendChild(card);
   }
 
   /** Diálogo de arqueo: efectivo contado en Bs obligatorio ≥ 0. */
@@ -323,7 +344,7 @@ export async function renderCaja(content: HTMLElement, params: string[] = []): P
     handle.body.appendChild(
       el('p', {
         class: 'muted',
-        text: 'El servidor calcula el efectivo esperado (apertura + efectivo cobrado − vueltos + IGTF) y la diferencia del arqueo.',
+        text: 'El sistema calcula el efectivo esperado (apertura + efectivo cobrado − vueltos + IGTF) y la diferencia del arqueo.',
       }),
     );
     const cancelBtn = el('button', { class: 'btn btn-ghost', type: 'button', text: 'Cancelar' });
@@ -352,7 +373,6 @@ export async function renderCaja(content: HTMLElement, params: string[] = []): P
   /** Acta de cierre: diálogo no cancelable (el acta es inmutable). */
   function openActaDialog(acta: CashShiftDto): void {
     const handle = openDialog('Acta de cierre de turno');
-    // No cancelable: sin botón × y bloqueando Escape/backdrop.
     const closeButton = handle.dialog.querySelector<HTMLElement>('.dialog-close');
     if (closeButton) closeButton.hidden = true;
     handle.dialog.addEventListener('cancel', (event) => event.preventDefault());
@@ -360,76 +380,168 @@ export async function renderCaja(content: HTMLElement, params: string[] = []): P
       if (event.target === handle.dialog) event.stopPropagation();
     }, true);
 
-    const content = el('div', { class: 'receipt' });
-    content.appendChild(kvRow('Turno:', `#${acta.id}`));
-    content.appendChild(kvRow('Cajero:', acta.userFullName));
-    content.appendChild(kvRow('Apertura:', formatUtc(acta.openedAt)));
-    content.appendChild(kvRow('Fondo inicial (Bs):', fmt(acta.initialCashLcu)));
-    content.appendChild(kvRow('Fondo inicial (FC):', `$${fmt(acta.initialCashFc)}`));
-    content.appendChild(kvRow('Efectivo esperado (Bs):', fmt(acta.expectedCashLcu ?? 0)));
-    content.appendChild(kvRow('Efectivo esperado (FC):', `$${fmt(acta.expectedCashFc ?? 0)}`));
-    content.appendChild(kvRow('Efectivo contado (Bs):', fmt(acta.finalCountedCash ?? 0)));
+    const actaContent = el('div', { class: 'receipt' });
+    actaContent.appendChild(kvRow('Turno:', `#${acta.id}`));
+    actaContent.appendChild(kvRow('Cajero:', acta.userFullName));
+    actaContent.appendChild(kvRow('Apertura:', formatUtc(acta.openedAt)));
+    actaContent.appendChild(kvRow('Fondo inicial (Bs):', fmt(acta.initialCashLcu)));
+    actaContent.appendChild(kvRow('Fondo inicial (FC):', `$${fmt(acta.initialCashFc)}`));
+    actaContent.appendChild(kvRow('Efectivo esperado (Bs):', fmt(acta.expectedCashLcu ?? 0)));
+    actaContent.appendChild(kvRow('Efectivo esperado (FC):', `$${fmt(acta.expectedCashFc ?? 0)}`));
+    actaContent.appendChild(kvRow('Efectivo contado (Bs):', fmt(acta.finalCountedCash ?? 0)));
     if (acta.difference !== null && acta.differenceLabel !== null) {
-      content.appendChild(
+      actaContent.appendChild(
         el('div', { class: 'receipt-row' }, [
           el('span', { class: 'muted', text: 'Diferencia:' }),
-          el('span', { class: differenceBadgeClass(acta.difference), text: `${acta.differenceLabel} (${fmt(acta.difference)} Bs)` }),
+          el('span', {
+            class: differenceBadgeClass(acta.difference),
+            text: `${acta.differenceLabel} (${fmt(acta.difference)} Bs)`,
+          }),
         ]),
       );
     }
-    content.appendChild(kvRow('Cierre:', acta.closedAt ? formatUtc(acta.closedAt) : '—'));
+    actaContent.appendChild(kvRow('Cierre:', acta.closedAt ? formatUtc(acta.closedAt) : '—'));
 
-    const summary = acta.summary;
-    if (summary) {
-      content.appendChild(el('h3', { class: 'card-title', text: 'Resumen del turno' }));
-      content.appendChild(buildSummaryRows(summary));
+    if (acta.summary) {
+      actaContent.appendChild(el('h3', { class: 'card-title', text: 'Resumen del turno' }));
+      actaContent.appendChild(buildSummaryRows(acta.summary));
     }
-    handle.body.appendChild(content);
+    handle.body.appendChild(actaContent);
 
     const printBtn = el('button', { class: 'btn btn-ghost', type: 'button', text: 'Imprimir acta' });
-    printBtn.addEventListener('click', () => printReceipt('Acta de cierre de turno', content));
+    printBtn.addEventListener('click', () => printReceipt('Acta de cierre de turno', actaContent));
     const closeBtn = el('button', { class: 'btn btn-primary', type: 'button', text: 'Cerrar' });
     closeBtn.addEventListener('click', () => handle.close());
     handle.footer.append(printBtn, closeBtn);
-    // Al cerrar el acta, la vista vuelve al estado "sin turno".
     handle.dialog.addEventListener('close', () => {
-      void reloadAll();
+      void showTab(currentTab);
     });
   }
 
-  /* ------------------------ Sección 2: comandas para cobro ------------------------ */
-
-  /** Comandas cobrables: PREBILL + SENT (dedupe por id), con acción de cobro idempotente. */
-  async function loadCollectibleOrders(): Promise<number[]> {
-    clear(ordersSection);
-    ordersSection.appendChild(el('h2', { class: 'section-title', text: 'Comandas para cobro' }));
+  /** Historial de comprobantes del turno activo (o global para el administrador). */
+  async function loadInvoicesList(section: HTMLElement): Promise<void> {
+    clear(section);
+    section.appendChild(el('h2', { class: 'section-title', text: 'Comprobantes del turno' }));
     const region = el('div');
-    ordersSection.appendChild(region);
+    section.appendChild(region);
+    const shiftId = currentShift !== null && currentShift.status === 'OPEN' ? currentShift.id : null;
     try {
-      const [prebillOrders, sentOrders] = await Promise.all([
-        listOrders({ status: 'PREBILL' }),
-        listOrders({ status: 'SENT' }),
-      ]);
-      const byId = new Map<number, OrderDto>();
-      for (const order of [...prebillOrders, ...sentOrders]) {
-        if (!byId.has(order.id)) byId.set(order.id, order);
+      const invoices = shiftId !== null ? await listInvoices({ cashShiftId: shiftId }) : await listInvoices();
+      void saveInvoicesCache(invoices).catch(() => undefined);
+      renderInvoicesTable(region, invoices, true);
+    } catch (error) {
+      if (isOffline(error)) {
+        const cached = await listInvoicesCache().catch(() => [] as InvoiceDto[]);
+        if (cached.length > 0) {
+          region.appendChild(noticeBanner('warn', OFFLINE_NOTICE));
+          renderInvoicesTable(region, cached, false);
+          return;
+        }
       }
-      const orders = [...byId.values()].sort((a, b) => a.id - b.id);
-      collectibleIds = orders.map((order) => order.id);
-      if (orders.length === 0) {
-        renderEmpty(region, 'No hay comandas listas para cobro.');
-        return collectibleIds;
+      renderError(region, errorMessage(error), () => void loadInvoicesList(section));
+    }
+  }
+
+  /** Tabla de comprobantes; `interactive` desactiva acciones desde caché. */
+  function renderInvoicesTable(region: HTMLElement, invoices: InvoiceDto[], interactive: boolean): void {
+    if (invoices.length === 0) {
+      renderEmpty(region, 'Aún no hay comprobantes emitidos.');
+      return;
+    }
+    const table = el('table', { class: 'table' });
+    const head = el('tr');
+    for (const title of ['Comprobante', 'Fecha de emisión', 'Mesa', 'Total (Bs)', 'Cajero', 'Estado']) {
+      head.appendChild(el('th', { scope: 'col', text: title }));
+    }
+    table.appendChild(el('thead', {}, [head]));
+    const body = el('tbody');
+    for (const invoice of invoices) {
+      const tr = el('tr');
+      if (interactive) tr.style.cursor = 'pointer';
+      tr.appendChild(el('td', { class: 'cell-code', text: invoice.sequentialNumber }));
+      tr.appendChild(el('td', { class: 'cell-utc', text: formatUtc(invoice.emissionDate) }));
+      tr.appendChild(el('td', { text: invoice.tableNumberIdentifier ?? '—' }));
+      tr.appendChild(el('td', { text: fmt(invoice.totalAmount) }));
+      tr.appendChild(el('td', { text: invoice.cashierName ?? '—' }));
+      const statusCell = el('td');
+      statusCell.appendChild(
+        el('span', {
+          class: invoice.voided ? 'badge badge-muted' : 'badge badge-ok',
+          text: invoice.voided ? 'Anulada' : 'Emitida',
+        }),
+      );
+      tr.appendChild(statusCell);
+      if (interactive) {
+        tr.addEventListener('click', () => void openInvoiceDetailDialog(invoice.id));
+      }
+      body.appendChild(tr);
+    }
+    table.appendChild(body);
+    region.appendChild(el('div', { class: 'table-wrap' }, [table]));
+  }
+
+  /* =========================== Pestaña Cuentas ============================= */
+
+  /**
+   * Cuentas por cobrar: comandas listas (pre-cuenta o enviadas con todo
+   * servido) en una vista dividida; el panel derecho muestra el detalle de la
+   * cuenta elegida y el botón de cobro.
+   */
+  async function renderCuentasTab(host: HTMLElement): Promise<void> {
+    const splitView = el('div', { class: 'split-view' });
+    const listRegion = el('div');
+    const detailPane = el('div', { class: 'split-detail', hidden: '' });
+    splitView.append(listRegion, detailPane);
+    host.appendChild(splitView);
+
+    let collectible: OrderDto[] = [];
+
+    async function loadCollectible(): Promise<void> {
+      renderLoading(listRegion, 'Buscando cuentas por cobrar…');
+      try {
+        const [prebillOrders, sentOrders] = await Promise.all([
+          listOrders({ status: 'PREBILL' }),
+          listOrders({ status: 'SENT' }),
+        ]);
+        const byId = new Map<number, OrderDto>();
+        for (const order of [...prebillOrders, ...sentOrders]) {
+          if (!byId.has(order.id)) byId.set(order.id, order);
+        }
+        collectible = [...byId.values()].sort((a, b) => a.id - b.id);
+        renderCollectibleList();
+        // Enlace directo desde la comanda: cobrar la cuenta indicada.
+        if (preselectedOrderId !== null) {
+          const target = preselectedOrderId;
+          preselectedOrderId = null;
+          if (collectible.some((order) => order.id === target)) {
+            void onCollect(target);
+          }
+        }
+      } catch (error) {
+        renderError(listRegion, errorMessage(error), () => void loadCollectible());
+      }
+    }
+
+    function renderCollectibleList(): void {
+      listRegion.innerHTML = '';
+      listRegion.appendChild(el('h2', { class: 'section-title', text: 'Cuentas por cobrar' }));
+      if (collectible.length === 0) {
+        renderEmpty(listRegion, 'No hay cuentas pendientes por cobrar.');
+        detailPane.hidden = true;
+        splitView.classList.remove('has-detail');
+        return;
       }
       const table = el('table', { class: 'table' });
       const head = el('tr');
-      for (const title of ['Comanda', 'Mesa', 'Mesonero', 'Comensales', 'Ítems', 'Subtotal (Bs)', 'Estado', 'Acciones']) {
+      for (const title of ['Cuenta', 'Mesa', 'Atiende', 'Comensales', 'Ítems', 'Subtotal (Bs)', 'Estado', '']) {
         head.appendChild(el('th', { scope: 'col', text: title }));
       }
       table.appendChild(el('thead', {}, [head]));
       const body = el('tbody');
-      for (const order of orders) {
+      for (const order of collectible) {
         const tr = el('tr');
-        tr.appendChild(el('td', { text: `#${order.id}` }));
+        tr.style.cursor = 'pointer';
+        tr.appendChild(el('td', { class: 'cell-code', text: `#${order.id}` }));
         tr.appendChild(el('td', { text: order.tableNumberIdentifier }));
         tr.appendChild(el('td', { text: order.userFullName }));
         tr.appendChild(el('td', { text: String(order.dinersCount) }));
@@ -438,39 +550,75 @@ export async function renderCaja(content: HTMLElement, params: string[] = []): P
         const statusCell = el('td');
         statusCell.appendChild(el('span', { class: orderBadgeClass(order.status), text: order.statusLabel }));
         tr.appendChild(statusCell);
-        const actionsCell = el('td');
+        const actionsCell = el('td', { class: 'cell-actions' });
         const chargeBtn = el('button', { class: 'btn btn-sm btn-primary', type: 'button', text: 'Cobrar' });
         chargeBtn.addEventListener('click', () => void onCollect(order.id));
         actionsCell.appendChild(chargeBtn);
         tr.appendChild(actionsCell);
+        tr.addEventListener('click', () => renderCuentaDetail(order));
         body.appendChild(tr);
       }
       table.appendChild(body);
-      region.appendChild(el('div', { class: 'table-wrap' }, [table]));
-      return collectibleIds;
-    } catch (error) {
-      collectibleIds = [];
-      renderError(region, errorMessage(error), () => void loadCollectibleOrders());
-      return collectibleIds;
+      listRegion.appendChild(el('div', { class: 'table-wrap' }, [table]));
     }
-  }
 
-  /** Precuenta (idempotente) + panel de cobro. Los errores del servidor se muestran tal cual. */
-  function onCollect(orderId: number): Promise<void> {
-    return generatePrebill(orderId)
-      .then((prebill) => {
-        openCollectionDialog(prebill);
-      })
-      .catch((error: unknown) => {
-        // P. ej. RN-01: «No se puede cobrar: existen ítems pendientes…». Se refresca la tabla.
-        toast(errorMessage(error), 'error');
-        void loadCollectibleOrders();
+    /** Detalle en vivo de la cuenta elegida (sin cambiar su estado). */
+    function renderCuentaDetail(order: OrderDto): void {
+      splitView.classList.add('has-detail');
+      detailPane.hidden = false;
+      detailPane.innerHTML = '';
+      const closeRow = el('div', { class: 'sheet-close-row' });
+      const closeBtn = el('button', {
+        class: 'btn btn-ghost btn-sm',
+        type: 'button',
+        text: 'Cerrar',
+        title: 'Cerrar el detalle de la cuenta',
       });
+      closeBtn.addEventListener('click', () => {
+        detailPane.hidden = true;
+        splitView.classList.remove('has-detail');
+      });
+      closeRow.appendChild(closeBtn);
+      detailPane.appendChild(closeRow);
+      const info = el('div', { class: 'order-summary' }, [
+        el('span', { class: 'badge badge-role', text: `Cuenta #${order.id}` }),
+        el('span', { text: `Mesa ${order.tableNumberIdentifier}` }),
+        el('span', { text: `Atiende: ${order.userFullName}` }),
+        el('span', { text: `Comensales: ${order.dinersCount}` }),
+        el('span', { text: `Subtotal: ${fmt(order.subtotal)} Bs` }),
+        el('span', { text: `Ítems: ${order.itemsCount}` }),
+      ]);
+      detailPane.appendChild(info);
+      const chargeBtn = el('button', { class: 'btn btn-primary btn-lg btn-block', type: 'button', text: 'Cobrar esta cuenta' });
+      chargeBtn.addEventListener('click', () => void onCollect(order.id));
+      detailPane.appendChild(chargeBtn);
+      detailPane.appendChild(
+        el('p', {
+          class: 'muted',
+          text: 'El sistema genera la pre-cuenta, calcula impuestos y liquida el cobro en el servidor.',
+        }),
+      );
+    }
+
+    /** Precuenta (idempotente) + panel de liquidación multimoneda. */
+    function onCollect(orderId: number): Promise<void> {
+      return generatePrebill(orderId)
+        .then((prebill) => {
+          openCollectionDialog(prebill);
+        })
+        .catch((error: unknown) => {
+          // P. ej. aún hay productos en preparación: el servidor lo explica.
+          toast(errorMessage(error), 'error');
+          void loadCollectible();
+        });
+    }
+
+    await loadCollectible();
   }
 
-  /* --------------------------- Sección 3: panel de cobro --------------------------- */
+  /* --------------------------- Panel de liquidación --------------------------- */
 
-  /** Fila de pago dinámica del panel de cobro. */
+  /** Fila de pago dinámica del panel de liquidación. */
   interface PaymentRow {
     rowEl: HTMLElement;
     method: FieldHandle;
@@ -480,18 +628,18 @@ export async function renderCaja(content: HTMLElement, params: string[] = []): P
     removeBtn: HTMLButtonElement;
   }
 
-  /** Panel de cobro modal: pagos mixtos, IGTF informativo y vuelto pedido al servidor. */
+  /** Panel de cobro: pagos mixtos, IGTF informativo y vuelto del servidor. */
   function openCollectionDialog(prebill: PrebillDto): void {
     const handle = openDialog(
-      `Cobro de comanda #${prebill.orderId} — Mesa ${prebill.tableNumberIdentifier ?? '—'}`,
+      `Cobro de cuenta #${prebill.orderId} — Mesa ${prebill.tableNumberIdentifier ?? '—'}`,
     );
 
     handle.body.appendChild(buildCompanyBlock(prebill.company));
 
-    // Ítems de la precuenta.
+    // Productos de la pre-cuenta.
     const itemsTable = el('table', { class: 'table' });
     const head = el('tr');
-    for (const title of ['Producto', 'Cant.', 'P. Unit. (Bs)', 'Modif. (Bs)', 'Total (Bs)']) {
+    for (const title of ['Producto', 'Cant.', 'P. Unit. (Bs)', 'Extras (Bs)', 'Total (Bs)']) {
       head.appendChild(el('th', { scope: 'col', text: title }));
     }
     itemsTable.appendChild(el('thead', {}, [head]));
@@ -508,14 +656,14 @@ export async function renderCaja(content: HTMLElement, params: string[] = []): P
     itemsTable.appendChild(body);
     handle.body.appendChild(el('div', { class: 'table-wrap' }, [itemsTable]));
 
-    // Totales: SOLO los montos del backend (sin recalcular impuestos en el cliente).
+    // Totales: SOLO los montos del servidor (el cliente no recalcula impuestos).
     const totals = el('div', { class: 'receipt' }, [
-      kvRow(`Subtotal:`, `${fmt(prebill.subtotal)} Bs`),
+      kvRow('Subtotal:', `${fmt(prebill.subtotal)} Bs`),
       kvRow(`IVA (${prebill.taxRate}%):`, `${fmt(prebill.taxAmount)} Bs`),
       kvRow('IGTF:', `${fmt(prebill.igtfAmount)} Bs`),
       el('p', {
         class: 'muted',
-        text: `IGTF (${prebill.igtfRate}%) se cobra aparte en Bs sobre el efectivo en divisas.`,
+        text: `El IGTF (${prebill.igtfRate}%) se cobra aparte en Bs sobre el efectivo en divisas.`,
       }),
       el('div', { class: 'receipt-row' }, [
         el('strong', { text: 'Total a cobrar:' }),
@@ -523,32 +671,33 @@ export async function renderCaja(content: HTMLElement, params: string[] = []): P
       ]),
       el('p', {
         class: 'muted',
-        text: `Equivalentes informativos a tasa ${prebill.exchangeRate}: ` +
+        text:
+          `Equivalentes informativos a tasa ${prebill.exchangeRate}: ` +
           `Subtotal $${fmt(prebill.subtotalFc)} · IVA $${fmt(prebill.taxAmountFc)} · Total $${fmt(prebill.totalAmountFc)}`,
       }),
     ]);
     handle.body.appendChild(totals);
 
-    // Datos fiscales opcionales: NUNCA bloquean el cobro.
+    // Datos fiscales opcionales: nunca bloquean el cobro.
     const clientNameField = textField('Nombre del cliente (opcional)', { maxlength: 150 });
-    const clientTaxIdField = textField('RIF/Cédula (opcional)', { maxlength: 30 });
+    const clientTaxIdField = textField('Cédula / RIF (opcional)', { maxlength: 30 });
     handle.body.append(clientNameField.wrap, clientTaxIdField.wrap);
 
     // Pagos dinámicos (1..10).
     const rows: PaymentRow[] = [];
     const paymentsWrap = el('div');
-    handle.body.appendChild(el('h3', { class: 'card-title', text: 'Pagos' }));
+    handle.body.appendChild(el('h3', { class: 'card-title', text: 'Formas de pago' }));
     handle.body.appendChild(paymentsWrap);
     const addPaymentBtn = el('button', { class: 'btn btn-sm btn-ghost', type: 'button', text: 'Añadir pago' });
     handle.body.appendChild(addPaymentBtn);
 
-    // Moneda del vuelto: el servidor calcula el monto; el cliente solo elige moneda.
+    // Moneda del vuelto: el servidor calcula el monto; el cliente solo elige.
     const changeField = selectField(
       'Vuelto en',
       [
         { value: '', label: 'Moneda del último efectivo (predeterminado)' },
-        { value: 'LCU', label: 'Bolívares (LCU)' },
-        { value: 'FC', label: 'Divisas (FC)' },
+        { value: 'LCU', label: 'Bolívares' },
+        { value: 'FC', label: 'Divisas' },
       ],
       '',
     );
@@ -558,14 +707,14 @@ export async function renderCaja(content: HTMLElement, params: string[] = []): P
     handle.body.appendChild(coverage);
 
     const cancelBtn = el('button', { class: 'btn btn-ghost', type: 'button', text: 'Cancelar' });
-    const collectBtn = el('button', { class: 'btn btn-primary', type: 'button', text: 'Cobrar' });
+    const collectBtn = el('button', { class: 'btn btn-primary btn-lg', type: 'button', text: 'Cobrar' });
     handle.footer.append(cancelBtn, collectBtn);
     cancelBtn.addEventListener('click', () => handle.close());
 
-    /** Crea una fila de pago; actualiza cobertura/vuelto/cobro en cada cambio. */
+    /** Crea una fila de pago; refresca cobertura/vuelto/cobro en cada cambio. */
     function createPaymentRow(): PaymentRow {
       const methodField = selectField(
-        'Método de pago',
+        'Forma de pago',
         PAYMENT_METHODS.map((method) => ({ value: method, label: PAYMENT_METHOD_LABELS[method] })),
         'CASH_LCU',
       );
@@ -573,7 +722,7 @@ export async function renderCaja(content: HTMLElement, params: string[] = []): P
       const referenceField = textField('N° de referencia', { maxlength: 100 });
       const hint = el('span', { class: 'muted' });
       const removeBtn = el('button', { class: 'btn btn-sm btn-danger', type: 'button', text: 'Quitar' });
-      const rowEl = el('div', { class: 'field' }, [
+      const rowEl = el('div', { class: 'payment-row' }, [
         methodField.wrap,
         amountField.wrap,
         referenceField.wrap,
@@ -581,7 +730,14 @@ export async function renderCaja(content: HTMLElement, params: string[] = []): P
         removeBtn,
       ]);
 
-      const row: PaymentRow = { rowEl, method: methodField, amount: amountField, reference: referenceField, hint, removeBtn };
+      const row: PaymentRow = {
+        rowEl,
+        method: methodField,
+        amount: amountField,
+        reference: referenceField,
+        hint,
+        removeBtn,
+      };
 
       const updateRowUi = (): void => {
         const method = row.method.input.value as PaymentMethod;
@@ -617,7 +773,7 @@ export async function renderCaja(content: HTMLElement, params: string[] = []): P
       return row;
     }
 
-    /** Valida las filas y habilita/deshabilita el botón Cobrar (los datos fiscales NO bloquean). */
+    /** Valida las filas y habilita/deshabilita el botón Cobrar. */
     function validateRows(): boolean {
       let valid = rows.length > 0;
       for (const row of rows) {
@@ -639,7 +795,7 @@ export async function renderCaja(content: HTMLElement, params: string[] = []): P
       return valid;
     }
 
-    /** Indicador informativo de cobertura contra el total de la precuenta (en Bs). */
+    /** Indicador informativo de cobertura contra el total (en Bs). */
     function updateCoverage(): void {
       let lcu = 0;
       let fc = 0;
@@ -679,7 +835,7 @@ export async function renderCaja(content: HTMLElement, params: string[] = []): P
       for (const row of rows) {
         const method = row.method.input.value as PaymentMethod;
         const amount = parseAmount(row.amount.input.value) ?? 0;
-        // Coherencia por método (RN-03/§4.8): cada método solo envía su campo aplicable.
+        // Coherencia por método: cada forma de pago envía solo su campo aplicable.
         const item: PaymentRequestItem = { paymentMethod: method };
         if (method === 'CASH_FC') item.amountPaidFc = Number(amount.toFixed(2));
         else item.amountPaidLcu = Number(amount.toFixed(2));
@@ -710,21 +866,23 @@ export async function renderCaja(content: HTMLElement, params: string[] = []): P
     updatePaymentUi();
   }
 
-  /* ------------------------- Comprobante / detalle de factura ------------------------- */
+  /* ------------------------- Comprobante de la venta ------------------------- */
 
-  /**
-   * Contenido del comprobante: datos fiscales, líneas, totales sellados por el
-   * servidor, pagos con vueltos y (si aplica) el bloque de anulación.
-   */
-  function buildInvoiceContent(invoice: InvoiceDto, company: CompanyDto | null, showTableFreedNote: boolean): HTMLElement {
-    const content = el('div', { class: 'receipt' });
-    if (company) content.appendChild(buildCompanyBlock(company));
-    content.appendChild(kvRow('Comprobante:', invoice.sequentialNumber));
-    content.appendChild(kvRow('Fecha de emisión:', formatUtc(invoice.emissionDate)));
-    content.appendChild(kvRow('Mesa:', invoice.tableNumberIdentifier ?? '—'));
-    content.appendChild(kvRow('Cajero:', invoice.cashierName ?? '—'));
-    content.appendChild(kvRow('Cliente:', invoice.clientName));
-    content.appendChild(kvRow('RIF/Cédula:', invoice.clientTaxId));
+  /** Contenido del comprobante: identidad fiscal, líneas, totales sellados por
+   *  el servidor, pagos con vueltos y (si aplica) el bloque de anulación. */
+  function buildInvoiceContent(
+    invoice: InvoiceDto,
+    company: CompanyDto | null,
+    showTableFreedNote: boolean,
+  ): HTMLElement {
+    const invoiceContent = el('div', { class: 'receipt' });
+    if (company) invoiceContent.appendChild(buildCompanyBlock(company));
+    invoiceContent.appendChild(kvRow('Comprobante:', invoice.sequentialNumber));
+    invoiceContent.appendChild(kvRow('Fecha de emisión:', formatUtc(invoice.emissionDate)));
+    invoiceContent.appendChild(kvRow('Mesa:', invoice.tableNumberIdentifier ?? '—'));
+    invoiceContent.appendChild(kvRow('Cajero:', invoice.cashierName ?? '—'));
+    invoiceContent.appendChild(kvRow('Cliente:', invoice.clientName));
+    invoiceContent.appendChild(kvRow('Cédula / RIF:', invoice.clientTaxId));
 
     const table = el('table', { class: 'table' });
     const head = el('tr');
@@ -742,21 +900,23 @@ export async function renderCaja(content: HTMLElement, params: string[] = []): P
       body.appendChild(tr);
     }
     table.appendChild(body);
-    content.appendChild(el('div', { class: 'table-wrap' }, [table]));
+    invoiceContent.appendChild(el('div', { class: 'table-wrap' }, [table]));
 
-    content.appendChild(el('div', { class: 'receipt' }, [
-      kvRow('Subtotal:', `${fmt(invoice.subtotal)} Bs`),
-      kvRow('IVA:', `${fmt(invoice.taxAmount)} Bs`),
-      kvRow('IGTF (Bs):', fmt(invoice.igtfAmount)),
-      el('div', { class: 'receipt-row' }, [
-        el('strong', { text: 'Total:' }),
-        el('strong', { class: 'receipt-total', text: `${fmt(invoice.totalAmount)} Bs` }),
+    invoiceContent.appendChild(
+      el('div', { class: 'receipt' }, [
+        kvRow('Subtotal:', `${fmt(invoice.subtotal)} Bs`),
+        kvRow('IVA:', `${fmt(invoice.taxAmount)} Bs`),
+        kvRow('IGTF (Bs):', fmt(invoice.igtfAmount)),
+        el('div', { class: 'receipt-row' }, [
+          el('strong', { text: 'Total:' }),
+          el('strong', { class: 'receipt-total', text: `${fmt(invoice.totalAmount)} Bs` }),
+        ]),
+        el('p', { class: 'muted', text: `Tasa BCV aplicada: 1 USD = ${fmt(invoice.exchangeRate)} Bs` }),
       ]),
-      el('p', { class: 'muted', text: `Tasa BCV aplicada: 1 USD = ${fmt(invoice.exchangeRate)} Bs` }),
-    ]));
+    );
 
     if (invoice.payments.length > 0) {
-      content.appendChild(el('h3', { class: 'card-title', text: 'Pagos' }));
+      invoiceContent.appendChild(el('h3', { class: 'card-title', text: 'Pagos' }));
       for (const payment of invoice.payments) {
         const line = el('div', { class: 'receipt-row' }, [
           el('span', { text: payment.paymentMethodLabel }),
@@ -766,123 +926,58 @@ export async function renderCaja(content: HTMLElement, params: string[] = []): P
               (payment.referenceNumber ? ` · Ref: ${payment.referenceNumber}` : ''),
           }),
         ]);
-        content.appendChild(line);
+        invoiceContent.appendChild(line);
         if (payment.changeGivenLcu > 0) {
-          content.appendChild(kvRow('Vuelto (Bs):', fmt(payment.changeGivenLcu)));
+          invoiceContent.appendChild(kvRow('Vuelto (Bs):', fmt(payment.changeGivenLcu)));
         }
         if (payment.changeGivenFc > 0) {
-          content.appendChild(kvRow('Vuelto (FC):', `$${fmt(payment.changeGivenFc)}`));
+          invoiceContent.appendChild(kvRow('Vuelto (FC):', `$${fmt(payment.changeGivenFc)}`));
         }
       }
     }
 
     if (invoice.voided) {
-      content.appendChild(el('h3', { class: 'card-title', text: 'Anulación' }));
-      content.appendChild(
+      invoiceContent.appendChild(el('h3', { class: 'card-title', text: 'Anulación' }));
+      invoiceContent.appendChild(
         el('div', { class: 'receipt' }, [
           kvRow('Nota de anulación:', invoice.noteSequentialNumber ?? '—'),
           kvRow('Motivo:', invoice.voidReason ?? '—'),
           kvRow(
             'Acción sobre el inventario:',
             invoice.voidInventoryAction === 'REINTEGRATE'
-              ? 'Reintegrar al inventario'
+              ? 'Reintegrado al inventario'
               : invoice.voidInventoryAction === 'WASTE'
-                ? 'Registrar merma'
+                ? 'Registrado como merma'
                 : '—',
           ),
           kvRow('Anulada:', invoice.voidedAt ? formatUtc(invoice.voidedAt) : '—'),
         ]),
       );
-      content.appendChild(el('span', { class: 'badge badge-muted', text: 'Anulada' }));
+      invoiceContent.appendChild(el('span', { class: 'badge badge-muted', text: 'Anulada' }));
     }
 
     if (showTableFreedNote) {
-      content.appendChild(el('p', { class: 'muted', text: 'Mesa liberada.' }));
+      invoiceContent.appendChild(el('p', { class: 'muted', text: 'Mesa liberada.' }));
     }
-    return content;
+    return invoiceContent;
   }
 
-  /** Comprobante tras el cobro: al cerrarlo se recarga toda la vista. */
+  /** Comprobante tras el cobro: al cerrarlo se refresca la pestaña. */
   function openReceiptDialog(invoice: InvoiceDto, company: CompanyDto): void {
     const handle = openDialog(`Comprobante ${invoice.sequentialNumber}`);
-    const content = buildInvoiceContent(invoice, company, true);
-    handle.body.appendChild(content);
+    const invoiceContent = buildInvoiceContent(invoice, company, true);
+    handle.body.appendChild(invoiceContent);
     const printBtn = el('button', { class: 'btn btn-ghost', type: 'button', text: 'Imprimir' });
-    printBtn.addEventListener('click', () => printReceipt('Comprobante de venta', content));
+    printBtn.addEventListener('click', () => printReceipt('Comprobante de venta', invoiceContent));
     const closeBtn = el('button', { class: 'btn btn-primary', type: 'button', text: 'Cerrar' });
     closeBtn.addEventListener('click', () => handle.close());
     handle.footer.append(printBtn, closeBtn);
     handle.dialog.addEventListener('close', () => {
-      void reloadAll();
+      void showTab(currentTab);
     });
   }
 
-  /* ------------------------- Sección 4: historial de facturas ------------------------- */
-
-  /** Historial del turno activo (o global para admin sin turno); caché solo lectura. */
-  async function loadInvoicesList(): Promise<void> {
-    clear(invoicesSection);
-    invoicesSection.appendChild(el('h2', { class: 'section-title', text: 'Historial de facturas' }));
-    const region = el('div');
-    invoicesSection.appendChild(region);
-    try {
-      const shift = currentShift;
-      const invoices =
-        shift !== null ? await listInvoices({ cashShiftId: shift.id }) : await listInvoices();
-      void saveInvoicesCache(invoices).catch(() => undefined);
-      renderInvoicesTable(region, invoices, true);
-    } catch (error) {
-      if (isOffline(error)) {
-        const cached = await listInvoicesCache().catch(() => [] as InvoiceDto[]);
-        if (cached.length > 0) {
-          region.appendChild(noticeBanner('warn', OFFLINE_NOTICE));
-          renderInvoicesTable(region, cached, false);
-          return;
-        }
-      }
-      renderError(region, errorMessage(error), () => void loadInvoicesList());
-    }
-  }
-
-  /** Tabla del historial; `interactive` desactiva acciones al servir desde caché. */
-  function renderInvoicesTable(region: HTMLElement, invoices: InvoiceDto[], interactive: boolean): void {
-    if (invoices.length === 0) {
-      renderEmpty(region, 'No hay facturas emitidas todavía.');
-      return;
-    }
-    const table = el('table', { class: 'table' });
-    const head = el('tr');
-    for (const title of ['Comprobante', 'Fecha de emisión', 'Mesa', 'Total (Bs)', 'Cajero', 'Estado']) {
-      head.appendChild(el('th', { scope: 'col', text: title }));
-    }
-    table.appendChild(el('thead', {}, [head]));
-    const body = el('tbody');
-    for (const invoice of invoices) {
-      const tr = el('tr');
-      if (interactive) tr.style.cursor = 'pointer';
-      tr.appendChild(el('td', { text: invoice.sequentialNumber }));
-      tr.appendChild(el('td', { text: formatUtc(invoice.emissionDate) }));
-      tr.appendChild(el('td', { text: invoice.tableNumberIdentifier ?? '—' }));
-      tr.appendChild(el('td', { text: fmt(invoice.totalAmount) }));
-      tr.appendChild(el('td', { text: invoice.cashierName ?? '—' }));
-      const statusCell = el('td');
-      statusCell.appendChild(
-        el('span', {
-          class: invoice.voided ? 'badge badge-muted' : 'badge badge-ok',
-          text: invoice.voided ? 'Anulada' : 'Emitida',
-        }),
-      );
-      tr.appendChild(statusCell);
-      if (interactive) {
-        tr.addEventListener('click', () => void openInvoiceDetailDialog(invoice.id));
-      }
-      body.appendChild(tr);
-    }
-    table.appendChild(body);
-    region.appendChild(el('div', { class: 'table-wrap' }, [table]));
-  }
-
-  /** Detalle completo de factura (GET /invoices/{id}). */
+  /** Detalle completo de un comprobante. */
   async function openInvoiceDetailDialog(id: number): Promise<void> {
     try {
       const invoice = await getInvoice(id);
@@ -908,7 +1003,7 @@ export async function renderCaja(content: HTMLElement, params: string[] = []): P
     }
   }
 
-  /** Anulación (solo admin): motivo obligatorio + confirmación + nota ANU-… server-side. */
+  /** Anulación: motivo obligatorio + decisión de reintegro o merma (solo admin). */
   async function openVoidDialog(invoice: InvoiceDto): Promise<void> {
     const handle = openDialog('Anular factura');
     const reasonField = textField('Motivo de anulación', { maxlength: 255 });
@@ -925,7 +1020,7 @@ export async function renderCaja(content: HTMLElement, params: string[] = []): P
     handle.body.appendChild(
       el('p', {
         class: 'dialog-text',
-        text: 'La comanda NO se reabre y la mesa NO se reocupa. La anulación no es reversible.',
+        text: 'La comanda no se reabre y la mesa no se reocupa. La anulación no es reversible y emite su propia nota de crédito.',
       }),
     );
     const cancelBtn = el('button', { class: 'btn btn-ghost', type: 'button', text: 'Cancelar' });
@@ -941,7 +1036,7 @@ export async function renderCaja(content: HTMLElement, params: string[] = []): P
       void (async () => {
         const confirmed = await confirmDialog({
           title: 'Anular factura',
-          message: `¿Anular la factura ${invoice.sequentialNumber}? Se emitirá una nota ANU-… y no es reversible.`,
+          message: `¿Anular la factura ${invoice.sequentialNumber}? Se emitirá una nota de anulación y la acción no es reversible.`,
           confirmLabel: 'Anular',
           danger: true,
         });
@@ -954,7 +1049,7 @@ export async function renderCaja(content: HTMLElement, params: string[] = []): P
           .then((updated) => {
             handle.close();
             toast(`Factura anulada. Nota ${updated.noteSequentialNumber ?? ''} emitida.`, 'success');
-            void loadInvoicesList();
+            void showTab(currentTab);
             void openInvoiceDetailDialog(invoice.id);
           })
           .catch((error: unknown) => {
@@ -965,139 +1060,79 @@ export async function renderCaja(content: HTMLElement, params: string[] = []): P
     });
   }
 
-  /* --------------------- Sección 5: parámetros fiscales y tasa BCV --------------------- */
+  /* =========================== Pestaña Reportes ============================ */
 
-  /** Card de parámetros (lectura para todos; edición solo admin y con conexión). */
-  async function loadConfigCard(): Promise<void> {
-    clear(configSection);
-    configSection.appendChild(el('h2', { class: 'section-title', text: 'Parámetros fiscales y tasa BCV' }));
+  /**
+   * Reportes de caja: el administrador consulta el balance consolidado y el
+   * reporte operativo con exportación; el cajero revisa el historial de sus
+   * propios turnos.
+   */
+  async function renderReportesTab(host: HTMLElement): Promise<void> {
+    if (isAdmin) {
+      await renderReportesCaja(host);
+      return;
+    }
     const region = el('div');
-    configSection.appendChild(region);
+    host.appendChild(region);
+    renderLoading(region, 'Cargando su historial de turnos…');
     try {
-      const config = await getSystemConfig();
-      void saveSystemConfigCache(config).catch(() => undefined);
-      renderConfigDisplay(region, config, false);
+      const shifts = await listCashShifts();
+      renderShiftHistory(region, shifts);
     } catch (error) {
-      if (isOffline(error)) {
-        const cached = await getSystemConfigCache().catch(() => undefined);
-        if (cached) {
-          region.appendChild(noticeBanner('warn', OFFLINE_NOTICE));
-          renderConfigDisplay(region, cached, true);
-          return;
-        }
+      renderError(region, errorMessage(error), () => void renderReportesTab(host));
+    }
+  }
+
+  /** Historial de turnos del cajero autenticado con su resumen de cobros. */
+  function renderShiftHistory(region: HTMLElement, shifts: CashShiftDto[]): void {
+    clear(region);
+    region.appendChild(el('h2', { class: 'section-title', text: 'Mis turnos de caja' }));
+    if (shifts.length === 0) {
+      renderEmpty(region, 'Todavía no tiene turnos registrados.');
+      return;
+    }
+    const table = el('table', { class: 'table' });
+    const head = el('tr');
+    for (const title of ['Turno', 'Apertura', 'Cierre', 'Estado', 'Facturas', 'Facturado (Bs)', 'Efectivo esperado (Bs)', 'Diferencia']) {
+      head.appendChild(el('th', { scope: 'col', text: title }));
+    }
+    table.appendChild(el('thead', {}, [head]));
+    const body = el('tbody');
+    for (const shift of shifts) {
+      const tr = el('tr');
+      tr.appendChild(el('td', { class: 'cell-code', text: `#${shift.id}` }));
+      tr.appendChild(el('td', { class: 'cell-utc', text: formatUtc(shift.openedAt) }));
+      tr.appendChild(el('td', { class: 'cell-utc', text: shift.closedAt ? formatUtc(shift.closedAt) : '—' }));
+      const statusCell = el('td');
+      statusCell.appendChild(
+        el('span', {
+          class: shift.status === 'OPEN' ? 'badge badge-ok' : 'badge badge-muted',
+          text: shift.statusLabel,
+        }),
+      );
+      tr.appendChild(statusCell);
+      tr.appendChild(el('td', { text: shift.summary ? String(shift.summary.invoicesCount) : '—' }));
+      tr.appendChild(el('td', { text: shift.summary ? fmt(shift.summary.totalInvoicedLcu) : '—' }));
+      tr.appendChild(
+        el('td', { text: shift.summary ? fmt(shift.summary.expectedCashLcu) : '—' }),
+      );
+      const diffCell = el('td');
+      if (shift.difference !== null && shift.differenceLabel !== null) {
+        diffCell.appendChild(
+          el('span', {
+            class: differenceBadgeClass(shift.difference),
+            text: `${shift.differenceLabel} (${fmt(shift.difference)} Bs)`,
+          }),
+        );
+      } else {
+        diffCell.appendChild(el('span', { text: '—' }));
       }
-      renderError(region, errorMessage(error), () => void loadConfigCard());
+      tr.appendChild(diffCell);
+      body.appendChild(tr);
     }
+    table.appendChild(body);
+    region.appendChild(el('div', { class: 'table-wrap' }, [table]));
   }
 
-  function renderConfigDisplay(region: HTMLElement, config: SystemConfigDto, readOnly: boolean): void {
-    const card = el('div', { class: 'card' });
-    card.appendChild(el('div', { class: 'receipt' }, [
-      el('div', { class: 'receipt-row' }, [
-        el('span', { class: 'muted', text: 'Razón social:' }),
-        el('span', { text: config.companyName }),
-      ]),
-      kvRow('RIF:', config.companyTaxId),
-      kvRow('Dirección:', config.address),
-      kvRow('Teléfono:', config.phone),
-      el('div', { class: 'receipt-row' }, [
-        el('strong', { text: 'Tasa BCV:' }),
-        el('strong', { text: `1 USD = ${fmt(config.exchangeRate)} Bs` }),
-      ]),
-      kvRow('IVA:', `${config.ivaPercentage}%`),
-      kvRow('IGTF:', `${config.igtfPercentage}%`),
-      kvRow('Actualizado:', formatUtc(config.updatedAt)),
-    ]));
-    if (readOnly) {
-      card.appendChild(el('p', { class: 'muted', text: 'Parámetros servidos desde la caché local (solo lectura).' }));
-    } else if (isAdmin) {
-      const editBtn = el('button', { class: 'btn btn-ghost', type: 'button', text: 'Actualizar parámetros' });
-      editBtn.addEventListener('click', () => void openConfigDialog(config));
-      card.appendChild(editBtn);
-    }
-    region.appendChild(card);
-  }
-
-  /** Diálogo de parámetros fiscales (RF-31): validaciones en cliente; fila única id=1. */
-  async function openConfigDialog(config: SystemConfigDto): Promise<void> {
-    const handle = openDialog('Parámetros fiscales');
-    const nameField = textField('Razón social', { value: config.companyName, maxlength: 150 });
-    const taxIdField = textField('RIF de la empresa', { value: config.companyTaxId, maxlength: 30 });
-    const addressField = textField('Dirección fiscal', { value: config.address });
-    const phoneField = textField('Teléfono', { value: config.phone, maxlength: 50 });
-    const logoField = textField('Ruta del logo (opcional)', { value: config.logoPath ?? '', maxlength: 255 });
-    const rateField = textField('Tasa BCV (Bs por USD)', { type: 'number', value: String(config.exchangeRate) });
-    const ivaField = textField('IVA (%)', { type: 'number', value: String(config.ivaPercentage) });
-    const igtfField = textField('IGTF (%)', { type: 'number', value: String(config.igtfPercentage) });
-    handle.body.append(
-      nameField.wrap,
-      taxIdField.wrap,
-      addressField.wrap,
-      phoneField.wrap,
-      logoField.wrap,
-      rateField.wrap,
-      ivaField.wrap,
-      igtfField.wrap,
-    );
-    handle.body.appendChild(
-      el('p', {
-        class: 'muted',
-        text: 'Los cambios aplican a cobros subsiguientes; las facturas emitidas no se recalculan.',
-      }),
-    );
-    const cancelBtn = el('button', { class: 'btn btn-ghost', type: 'button', text: 'Cancelar' });
-    const saveBtn = el('button', { class: 'btn btn-primary', type: 'button', text: 'Guardar' });
-    handle.footer.append(cancelBtn, saveBtn);
-    cancelBtn.addEventListener('click', () => handle.close());
-    saveBtn.addEventListener('click', () => {
-      let valid = true;
-      const requireText = (field: FieldHandle, message: string): void => {
-        if (field.input.value.trim() === '') {
-          field.setError(message);
-          valid = false;
-        } else {
-          field.setError(null);
-        }
-      };
-      const requireNumber = (field: FieldHandle, min: number, strict: boolean, message: string): void => {
-        const value = parseAmount(field.input.value);
-        if (value === null || (strict ? value <= min : value < min)) {
-          field.setError(message);
-          valid = false;
-        } else {
-          field.setError(null);
-        }
-      };
-      requireText(nameField, 'La razón social es obligatoria');
-      requireText(taxIdField, 'El RIF es obligatorio');
-      requireText(addressField, 'La dirección es obligatoria');
-      requireText(phoneField, 'El teléfono es obligatorio');
-      requireNumber(rateField, 0, true, 'La tasa BCV debe ser mayor a 0');
-      requireNumber(ivaField, 0, false, 'El IVA no puede ser negativo');
-      requireNumber(igtfField, 0, false, 'El IGTF no puede ser negativo');
-      if (!valid) return;
-
-      const request: SystemConfigRequest = {
-        companyName: nameField.input.value.trim(),
-        companyTaxId: taxIdField.input.value.trim(),
-        address: addressField.input.value.trim(),
-        phone: phoneField.input.value.trim(),
-        logoPath: logoField.input.value.trim() === '' ? null : logoField.input.value.trim(),
-        exchangeRate: Number(rateField.input.value),
-        ivaPercentage: Number(ivaField.input.value),
-        igtfPercentage: Number(igtfField.input.value),
-      };
-      saveBtn.disabled = true;
-      updateSystemConfig(request)
-        .then(() => {
-          handle.close();
-          toast('Parámetros actualizados.', 'success');
-          void loadConfigCard();
-        })
-        .catch((error: unknown) => {
-          saveBtn.disabled = false;
-          toast(errorMessage(error), 'error');
-        });
-    });
-  }
+  showTab(currentTab);
 }

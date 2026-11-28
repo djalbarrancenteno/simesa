@@ -1,20 +1,21 @@
 import { errorMessage } from '../api/http';
 import { performLogin } from '../auth/session';
 import { el, networkIndicator, toast } from '../ui/dom';
+import { homeHashForRole } from './navSections';
 
 /**
- * Pantalla de inicio de sesión (RF-01 / CH-M01-04).
- * Simple, táctil y legible en tablet: un solo formulario con usuario y
- * contraseña, mensajes de error en español y manejo explícito del 401.
+ * Inicio de sesión: pantalla limpia con la marca del establecimiento,
+ * usuario y contraseña. Los rechazos del servidor (usuario o contraseña
+ * incorrectos) se muestran con un mensaje claro, sin detalles técnicos.
  */
 export function renderLogin(root: HTMLElement): void {
   const page = el('div', { class: 'login-page' });
   const card = el('div', { class: 'login-card card' });
 
   const brand = el('div', { class: 'login-brand' }, [
-    el('img', { class: 'login-logo', src: '/icons/icon-192.png', alt: 'Icono de SIMESA', width: '72', height: '72' }),
+    el('img', { class: 'login-logo', src: '/icons/icon-192.png', alt: '', width: '76', height: '76' }),
     el('h1', { class: 'login-title', text: 'SIMESA' }),
-    el('p', { class: 'login-subtitle', text: 'Sistema Integral de Mesas, Salón y Almacén' }),
+    el('p', { class: 'login-subtitle', text: 'Gestión gastronómica integral' }),
   ]);
 
   const statusRow = el('div', { class: 'login-status' }, [networkIndicator()]);
@@ -33,6 +34,7 @@ export function renderLogin(root: HTMLElement): void {
       spellcheck: 'false',
       maxlength: '50',
       required: '',
+      placeholder: 'Su usuario',
     }),
   ]);
   const passwordField = el('div', { class: 'field' }, [
@@ -44,11 +46,12 @@ export function renderLogin(root: HTMLElement): void {
       type: 'password',
       autocomplete: 'current-password',
       required: '',
+      placeholder: 'Su contraseña',
     }),
   ]);
 
   const submitBtn = el('button', {
-    class: 'btn btn-primary btn-block',
+    class: 'btn btn-primary btn-block btn-lg',
     type: 'submit',
     text: 'Ingresar',
   });
@@ -60,12 +63,7 @@ export function renderLogin(root: HTMLElement): void {
     submitBtn,
   ]);
 
-  const footer = el('p', {
-    class: 'login-footer muted',
-    text: 'Módulo 1 — Autenticación y seguridad (JWT, expiración 12 h)',
-  });
-
-  card.append(brand, statusRow, form, footer);
+  card.append(brand, statusRow, form);
   page.appendChild(card);
   root.appendChild(page);
 
@@ -97,12 +95,12 @@ export function renderLogin(root: HTMLElement): void {
     submitBtn.textContent = 'Ingresando…';
 
     void performLogin(username, password)
-      .then(() => {
-        toast('Bienvenido a SIMESA.', 'success');
-        window.location.hash = '#/panel';
+      .then((user) => {
+        toast(`Bienvenido, ${user.fullName}.`, 'success');
+        window.location.hash = homeHashForRole(user.role);
       })
       .catch((error: unknown) => {
-        // 401: credenciales inválidas; el backend devuelve el mensaje en español.
+        // Credenciales inválidas u otro problema: mensaje del servidor tal cual.
         showError(errorMessage(error));
         submitBtn.disabled = false;
         submitBtn.textContent = 'Ingresar';

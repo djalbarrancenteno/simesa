@@ -16,7 +16,7 @@ import {
 import type { KdsPendingActionRecord, PreparationAreaRecord } from '../db';
 import { el, formatUtc, noticeBanner, renderEmpty, renderError, renderLoading, toast } from '../ui/dom';
 
-/** Cadencias de polling disponibles (ms); 0 = pausado. */
+/** Cadencias de actualización disponibles (ms); 0 = pausado. */
 const CADENCE_OPTIONS: readonly { value: string; label: string }[] = [
   { value: '5000', label: 'Cada 5 s' },
   { value: '10000', label: 'Cada 10 s' },
@@ -25,15 +25,20 @@ const CADENCE_OPTIONS: readonly { value: string; label: string }[] = [
   { value: '0', label: 'Pausado' },
 ];
 
-/** Timer y listener del polling del KDS (limpieza garantizada al navegar fuera). */
+/** Temporizadores del KDS (refresco de cola y reloj) con limpieza garantizada. */
 let pollTimer: number | null = null;
+let clockTimer: number | null = null;
 let pollListener: (() => void) | null = null;
 
-/** Detiene el polling y desconecta el listener de hashchange (desmonte de la vista). */
-function stopPolling(): void {
+/** Detiene el polling y desconecta los listeners (desmonte de la vista). */
+function stopTimers(): void {
   if (pollTimer !== null) {
     window.clearInterval(pollTimer);
     pollTimer = null;
+  }
+  if (clockTimer !== null) {
+    window.clearInterval(clockTimer);
+    clockTimer = null;
   }
   if (pollListener !== null) {
     window.removeEventListener('hashchange', pollListener);
@@ -56,33 +61,46 @@ function itemBadgeClass(status: ItemStatus): string {
 }
 
 /**
- * Cocina — Pantalla KDS (RF-19, RF-20, CH-M04-03): cola FIFO de comandas SENT
- * por área de preparación, transiciones de despacho (PREPARING/READY y, como
- * admin, DELIVERED), caché offline de la cola y cola local de acciones.
+ * Monitor de Cocina: pantalla a pantalla completa con reloj prominente, cola
+ * cronológica por área de preparación y botones táctiles grandes para pasar
+ * productos de «Pendiente» a «En preparación» y a «Listo para servir». El
+ * tiempo de espera de cada producto llega calculado por el servidor.
  */
 export async function renderKds(content: HTMLElement): Promise<void> {
-  // Limpia restos de un montaje previo (interval/listener huérfanos).
-  stopPolling();
+  stopTimers();
 
   content.innerHTML = '';
-  content.appendChild(el('h1', { class: 'page-title', text: 'Cocina — Pantalla KDS' }));
-  content.appendChild(
-    el('p', { class: 'page-subtitle', text: 'Cola de despacho por área de preparación (RF-19/RF-20).' }),
-  );
 
   const user = getCurrentUser();
   const isAdmin = user?.role === 'admin';
   const isKitchen = user?.role === 'kitchen';
-  // kitchen/admin habilitan los botones de despacho; solo admin habilita DELIVERED.
+  /** Cocina y administrador despachan; solo el administrador entrega. */
   const canDispatch = isKitchen || isAdmin;
 
   let currentArea = '';
   let firstLoad = true;
   let loadInFlight = false;
 
-  const toolbar = el('div', { class: 'toolbar' });
+  /* -------------------------- Reloj y cabecera --------------------------- */
+  const clock = el('span', { class: 'kds-clock', role: 'timer', 'aria-live': 'off' });
+  const refreshClock = (): void => {
+    const now = new Date();
+    const pad = (n: number): string => String(n).padStart(2, '0');
+    clock.textContent = `${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
+  };
+  refreshClock();
+  clockTimer = window.setInterval(refreshClock, 1000);
+
+  const clockbar = el('div', { class: 'kds-clockbar' }, [
+    clock,
+    el('h1', { class: 'page-title', text: 'Monitor de Cocina' }),
+  ]);
+  content.appendChild(clockbar);
+
+  /* ------------------------------ Controles ------------------------------ */
+  const toolbar = el('div', { class: 'filter-bar' });
   const areaSelect = el('select', { class: 'input', 'aria-label': 'Filtrar por área' });
-  const cadenceSelect = el('select', { class: 'input', 'aria-label': 'Cadencia de actualización' });
+  const cadenceSelect = el('select', { class: 'input', 'aria-label': 'Frecuencia de actualización' });
   const refreshBtn = el('button', { class: 'btn btn-ghost', type: 'button', text: 'Actualizar ahora' });
   const lastUpdated = el('span', { class: 'muted' });
   areaSelect.appendChild(el('option', { value: '', text: 'Todas las áreas' }));
@@ -91,14 +109,12 @@ export async function renderKds(content: HTMLElement): Promise<void> {
   }
   cadenceSelect.value = '5000';
   toolbar.append(areaSelect, cadenceSelect, refreshBtn, lastUpdated);
-  if (isAdmin) {
-    toolbar.appendChild(el('a', { class: 'btn btn-ghost', href: '#/areas', text: 'Áreas de preparación' }));
-  }
+  content.appendChild(toolbar);
 
-  /** Avisos de acciones KDS encoladas mientras no hay conexión. */
-  const pendingBar = el('div', { class: 'toolbar' });
+  /** Avisos de acciones guardadas mientras no hay conexión. */
+  const pendingBar = el('div', { class: 'list-region' });
   const queueRegion = el('div', { class: 'list-region' });
-  content.append(toolbar, pendingBar, queueRegion);
+  content.append(pendingBar, queueRegion);
 
   areaSelect.addEventListener('change', () => {
     currentArea = areaSelect.value;
@@ -120,7 +136,7 @@ export async function renderKds(content: HTMLElement): Promise<void> {
       void savePreparationAreas(areas).catch(() => undefined);
       populateAreaOptions(areas.filter((area) => area.isActive).map((area) => area.name));
     } catch (error) {
-      if (!isOffline(error)) return; // Otro error: el filtro queda en "Todas las áreas".
+      if (!isOffline(error)) return;
       const mirrored = await getAll<PreparationAreaRecord>('preparation_areas').catch(
         () => [] as PreparationAreaRecord[],
       );
@@ -138,14 +154,14 @@ export async function renderKds(content: HTMLElement): Promise<void> {
     if (selected !== '' && names.includes(selected)) areaSelect.value = selected;
   }
 
-  /* ------------------------------ Cola KDS ------------------------------ */
+  /* ------------------------------ Cola ------------------------------ */
 
   async function loadQueue(): Promise<void> {
-    if (loadInFlight) return; // Evita solapamientos entre polling y refrescos manuales.
+    if (loadInFlight) return; // Evita solapamientos entre refresco y polling.
     loadInFlight = true;
     try {
       if (firstLoad) {
-        renderLoading(queueRegion, 'Cargando cola…');
+        renderLoading(queueRegion, 'Cargando la cola de cocina…');
         firstLoad = false;
       }
       await flushPendingActions();
@@ -188,8 +204,8 @@ export async function renderKds(content: HTMLElement): Promise<void> {
   }
 
   function buildOrderCard(order: KdsQueueOrderDto): HTMLElement {
-    // Umbrales de prioridad SOLO visuales (≥10 advertencia, ≥20 crítico) sobre el
-    // máximo `elapsedMinutes` de la comanda (valor calculado por el backend).
+    // Umbrales de prioridad solo visuales sobre el máximo `elapsedMinutes`
+    // de la comanda (valor calculado por el servidor; nunca se recalcula).
     const maxElapsed = order.items.reduce((max, item) => Math.max(max, item.elapsedMinutes), 0);
     let cardClass = 'kds-card';
     if (maxElapsed >= 20) cardClass += ' kds-card--danger';
@@ -201,7 +217,7 @@ export async function renderKds(content: HTMLElement): Promise<void> {
     head.appendChild(el('span', { class: 'muted', text: order.sectorName ?? '' }));
     head.appendChild(el('span', { class: 'muted', text: `Enviada ${formatUtc(order.sentAt)}` }));
     head.appendChild(el('span', { class: 'muted', text: `${order.dinersCount ?? '—'} comensales` }));
-    head.appendChild(el('span', { class: 'muted', text: `Mesonero: ${order.waiterName ?? '—'}` }));
+    head.appendChild(el('span', { class: 'muted', text: `Atiende: ${order.waiterName ?? '—'}` }));
     card.appendChild(head);
 
     for (const item of order.items) card.appendChild(buildItemRow(order.orderId, item));
@@ -212,21 +228,21 @@ export async function renderKds(content: HTMLElement): Promise<void> {
       const readyItems = order.items.filter((item) => item.status === 'READY');
       const actions = el('div', { class: 'kds-card-actions' });
       if (pendingItems.length > 0) {
-        const btn = el('button', { class: 'btn btn-sm btn-ghost', type: 'button', text: 'Preparar todo' });
+        const btn = el('button', { class: 'btn btn-lg btn-ghost', type: 'button', text: 'Preparar todo' });
         btn.addEventListener('click', () => {
           void dispatchBatch(btn, order.orderId, pendingItems, 'PREPARING');
         });
         actions.appendChild(btn);
       }
       if (preparingItems.length > 0) {
-        const btn = el('button', { class: 'btn btn-sm btn-ghost', type: 'button', text: 'Todo listo' });
+        const btn = el('button', { class: 'btn btn-lg btn-primary', type: 'button', text: 'Todo listo' });
         btn.addEventListener('click', () => {
           void dispatchBatch(btn, order.orderId, preparingItems, 'READY');
         });
         actions.appendChild(btn);
       }
       if (isAdmin && readyItems.length > 0) {
-        const btn = el('button', { class: 'btn btn-sm btn-ghost', type: 'button', text: 'Entregar todo' });
+        const btn = el('button', { class: 'btn btn-lg btn-ok', type: 'button', text: 'Entregar todo' });
         btn.addEventListener('click', () => {
           void dispatchBatch(btn, order.orderId, readyItems, 'DELIVERED');
         });
@@ -245,7 +261,7 @@ export async function renderKds(content: HTMLElement): Promise<void> {
     if (item.modifierNames.length > 0) {
       row.appendChild(el('span', { class: 'muted', text: item.modifierNames.join(', ') }));
     }
-    // Umbrales SOLO visuales sobre `elapsedMinutes` (NUNCA recalcular: lo fija el backend).
+    // Umbrales solo visuales sobre `elapsedMinutes` (lo fija el servidor).
     let elapsedClass = 'kds-elapsed';
     if (item.elapsedMinutes >= 20) elapsedClass += ' kds-elapsed--danger';
     else if (item.elapsedMinutes >= 10) elapsedClass += ' kds-elapsed--warn';
@@ -255,20 +271,21 @@ export async function renderKds(content: HTMLElement): Promise<void> {
     if (canDispatch) {
       const actions = el('div', { class: 'kds-item-actions' });
       if (item.status === 'PENDING') {
-        const btn = el('button', { class: 'btn btn-sm btn-primary', type: 'button', text: 'Preparar' });
+        const btn = el('button', { class: 'btn btn-primary', type: 'button', text: 'Preparar' });
         btn.addEventListener('click', () => {
           void dispatchStatus(orderId, item.itemId, 'PREPARING');
         });
         actions.appendChild(btn);
       } else if (item.status === 'PREPARING') {
-        const btn = el('button', { class: 'btn btn-sm btn-primary', type: 'button', text: 'Listo' });
+        const btn = el('button', { class: 'btn btn-primary', type: 'button', text: 'Listo para servir' });
         btn.addEventListener('click', () => {
           void dispatchStatus(orderId, item.itemId, 'READY');
         });
         actions.appendChild(btn);
       } else if (item.status === 'READY' && isAdmin) {
-        // Solo admin: kitchen nunca ve este botón (el backend respondería 403).
-        const btn = el('button', { class: 'btn btn-sm btn-primary', type: 'button', text: 'Entregado' });
+        // Solo el administrador entrega en esta pantalla; cocina nunca ve
+        // este botón (el servidor respondería «acceso denegado»).
+        const btn = el('button', { class: 'btn btn-ok', type: 'button', text: 'Entregado' });
         btn.addEventListener('click', () => {
           void dispatchStatus(orderId, item.itemId, 'DELIVERED');
         });
@@ -281,7 +298,7 @@ export async function renderKds(content: HTMLElement): Promise<void> {
 
   /* ------------------------------ Despacho ------------------------------ */
 
-  /** Aplica una transición con manejo offline; true si el backend la aceptó. */
+  /** Aplica una transición con manejo offline; true si el servidor la aceptó. */
   async function applyStatus(orderId: number, itemId: number, next: KdsDispatchStatus): Promise<boolean> {
     try {
       await setKdsItemStatus(orderId, itemId, next);
@@ -297,7 +314,7 @@ export async function renderKds(content: HTMLElement): Promise<void> {
     }
   }
 
-  /** Despacho individual de un ítem (Preparar / Listo / Entregado). */
+  /** Despacho individual de un producto. */
   async function dispatchStatus(orderId: number, itemId: number, next: KdsDispatchStatus): Promise<void> {
     const applied = await applyStatus(orderId, itemId, next);
     if (applied) toast('Estado actualizado.', 'success');
@@ -305,7 +322,7 @@ export async function renderKds(content: HTMLElement): Promise<void> {
     void loadQueue();
   }
 
-  /** Despacho en lote de todos los ítems de la comanda en un estado dado (loop secuencial). */
+  /** Despacho en lote de todos los productos de la comanda en un estado dado. */
   async function dispatchBatch(
     btn: HTMLButtonElement,
     orderId: number,
@@ -323,7 +340,7 @@ export async function renderKds(content: HTMLElement): Promise<void> {
     void loadQueue();
   }
 
-  /** Vuelca la cola de acciones KDS pendientes (FIFO) antes de refrescar la cola. */
+  /** Vuelca la cola de acciones pendientes (FIFO) antes de refrescar. */
   async function flushPendingActions(): Promise<void> {
     let pending: KdsPendingActionRecord[] = [];
     try {
@@ -338,21 +355,21 @@ export async function renderKds(content: HTMLElement): Promise<void> {
         await deleteKdsAction(action.id);
       } catch (error) {
         if (isOffline(error)) return; // Sin red: se reintenta en el próximo ciclo.
-        // La acción dejó de ser válida (400/403/404/409): se descarta.
+        // La acción dejó de ser válida: se descarta para no bloquear la cola.
         toast('Acción descartada: ' + errorMessage(error), 'error');
         await deleteKdsAction(action.id).catch(() => undefined);
       }
     }
   }
 
-  /** Muestra (o limpia) el aviso de acciones KDS encoladas sin conexión. */
+  /** Muestra (o limpia) el aviso de acciones guardadas sin conexión. */
   function renderPendingBar(): void {
     void listKdsPendingActions()
       .then((pending) => {
         pendingBar.innerHTML = '';
         if (pending.length > 0) {
           pendingBar.appendChild(
-            noticeBanner('warn', `${pending.length} acción(es) KDS pendiente(s) de conexión.`),
+            noticeBanner('warn', `${pending.length} acción(es) de cocina pendiente(s) de conexión.`),
           );
         }
       })
@@ -364,21 +381,21 @@ export async function renderKds(content: HTMLElement): Promise<void> {
   /* ------------------------------ Polling ------------------------------ */
 
   function startPolling(): void {
-    stopPolling();
+    if (pollTimer !== null) window.clearInterval(pollTimer);
     const ms = Number(cadenceSelect.value);
     if (ms > 0) {
       pollTimer = window.setInterval(() => {
         void loadQueue();
       }, ms);
     }
-    // Desmonte: al navegar fuera de #/kds se detiene el interval.
+    // Desmonte: al navegar fuera del monitor se detienen los temporizadores.
     pollListener = () => {
-      if (!window.location.hash.startsWith('#/kds')) stopPolling();
+      if (!window.location.hash.startsWith('#/kds')) stopTimers();
     };
     window.addEventListener('hashchange', pollListener);
   }
 
-  renderLoading(queueRegion, 'Cargando cola…');
+  renderLoading(queueRegion, 'Cargando la cola de cocina…');
   void loadAreas();
   void loadQueue();
   renderPendingBar();

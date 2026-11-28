@@ -2,89 +2,87 @@ import type { Role } from '../api/types';
 import { getCurrentUser } from '../auth/session';
 import { renderLogin } from '../views/login';
 import { renderNotAuthorized } from '../views/notAuthorized';
-import { renderPanel } from '../views/panel';
-import { renderTerminales } from '../views/terminales';
-import { renderUsuarios } from '../views/usuarios';
-import { renderCategorias } from '../views/categorias';
-import { renderProductosSimple } from '../views/productos-simple';
-import { renderProductosCompuesto } from '../views/productos-compuesto';
-import { renderIndicadorDisponibilidad } from '../views/indicador-disponibilidad';
-import { renderPromociones } from '../views/promociones';
-import { renderInsumos } from '../views/insumos';
-import { renderProveedores } from '../views/proveedores';
-import { renderFacturasCompra } from '../views/facturas-compra';
-import { renderAjustesInventario } from '../views/ajustes-inventario';
 import { renderSalon } from '../views/salon';
 import { renderComanda } from '../views/comanda';
 import { renderKds } from '../views/kds';
 import { renderCaja } from '../views/caja';
-import { renderAreasPreparacion } from '../views/areas-preparacion';
-import { renderReportes } from '../views/reportes';
-import { renderReservas } from '../views/reservas';
-import { renderConfiguracion } from '../views/configuracion';
+import { renderReportesCaja } from '../views/reportes';
+import { renderInventario } from '../views/inventario';
+import { renderAdministracion } from '../views/administracion';
 import { buildShell } from '../views/shell';
+import { homeHashForRole } from '../views/navSections';
 import { updateNetworkIndicators } from '../ui/dom';
 
 /**
- * Router por hash (#/…) de SIMESA.
- * Guardias:
- *  - sin sesión válida → #/login;
- *  - con sesión → sección correspondiente al rol (RBAC, RF-02);
- *  - sección sin permiso para el rol → vista "No autorizado".
+ * Enrutador por hash (#/…) de la aplicación.
+ * Guardias de acceso por rol (RBAC): sin sesión → inicio de sesión; con sesión,
+ * cada rol entra directo a su pantalla operativa y solo ve las rutas permitidas.
  */
 interface RouteDef {
+  /** Área de navegación a la que pertenece la ruta (color del armazón). */
   section: string;
   roles?: readonly Role[];
   render: (content: HTMLElement, params: string[]) => void | Promise<void>;
 }
 
 const routes: Record<string, RouteDef> = {
-  panel: { section: 'panel', render: (content) => renderPanel(content) },
-  usuarios: { section: 'usuarios', roles: ['admin'], render: (content) => renderUsuarios(content) },
-  terminales: { section: 'terminales', roles: ['admin'], render: (content) => renderTerminales(content) },
-  categorias: { section: 'categorias', roles: ['admin'], render: (content) => renderCategorias(content) },
-  productos_simple: { section: 'productos_simple', roles: ['admin', 'waiter'], render: (content) => renderProductosSimple(content) },
-  productos_compuesto: { section: 'productos_compuesto', roles: ['admin'], render: (content) => renderProductosCompuesto(content) },
-  indicador_disponibilidad: { section: 'indicador_disponibilidad', roles: ['admin', 'waiter', 'kitchen'], render: (_content, params) => {
-    const [, nombre, stockDisponibleStr, esCompuestoStr] = params;
-    const nombreVal = nombre ?? '';
-    const stockDisponible = parseInt(stockDisponibleStr, 10) ?? 0;
-    const esCompuesto = esCompuestoStr ? esCompuestoStr === 'true' : false;
-    renderIndicadorDisponibilidad(nombreVal, Number(stockDisponible), esCompuesto);
-  }},
-  promociones: { section: 'promociones', roles: ['admin'], render: (content) => renderPromociones(content) },
-  insumos: { section: 'insumos', roles: ['admin'], render: (content) => renderInsumos(content) },
-  proveedores: { section: 'proveedores', roles: ['admin'], render: (content) => renderProveedores(content) },
-  facturas_compra: { section: 'facturas_compra', roles: ['admin'], render: (content) => renderFacturasCompra(content) },
-  ajustes_inventario: { section: 'ajustes_inventario', roles: ['admin'], render: (content) => renderAjustesInventario(content) },
-  salon: { section: 'salon', roles: ['admin', 'waiter'], render: (content) => renderSalon(content) },
-  comanda: { section: 'salon', roles: ['admin', 'waiter'], render: (content, params) => renderComanda(content, params) },
+  salon: {
+    section: 'salon',
+    roles: ['admin', 'waiter', 'cashier'],
+    render: (content, params) => renderSalon(content, params),
+  },
+  comanda: {
+    section: 'salon',
+    roles: ['admin', 'waiter'],
+    render: (content, params) => renderComanda(content, params),
+  },
   kds: {
-    section: 'cocina',
+    section: 'kds',
     roles: ['admin', 'kitchen'],
     render: (content) => renderKds(content),
-  },
-  areas: {
-    section: 'areas',
-    roles: ['admin'],
-    render: (content) => renderAreasPreparacion(content),
-  },
-  /** Compatibilidad: el KDS vivía en #/cocina durante los Módulos 1–3. */
-  cocina: {
-    section: 'cocina',
-    roles: ['admin', 'kitchen'],
-    render: () => {
-      window.location.hash = '#/kds';
-    },
   },
   caja: {
     section: 'caja',
     roles: ['admin', 'cashier'],
     render: (content, params) => renderCaja(content, params),
   },
-  reportes: { section: 'reportes', roles: ['admin'], render: (content) => renderReportes(content) },
-  reservas: { section: 'reservas', roles: ['admin', 'waiter', 'cashier'], render: (content) => renderReservas(content) },
-  configuracion: { section: 'configuracion', roles: ['admin'], render: (content) => renderConfiguracion(content) },
+  reportes: {
+    section: 'caja',
+    roles: ['admin'],
+    render: (content) => renderReportesCaja(content),
+  },
+  inventario: {
+    section: 'inventario',
+    roles: ['admin'],
+    render: (content, params) => renderInventario(content, params),
+  },
+  administracion: {
+    section: 'administracion',
+    roles: ['admin'],
+    render: (content, params) => renderAdministracion(content, params),
+  },
+};
+
+/**
+ * Alias de compatibilidad: rutas del esquema anterior que conservan su hash
+ * pero reenvían a la pestaña correspondiente del área comercial nueva.
+ */
+const LEGACY_ALIASES: Record<string, string> = {
+  cocina: '#/kds',
+  reservas: '#/salon/reservas',
+  usuarios: '#/administracion/usuarios',
+  terminales: '#/administracion/terminales',
+  configuracion: '#/administracion/empresa',
+  categorias: '#/administracion/catalogo',
+  productos_simple: '#/administracion/catalogo/productos',
+  productos_compuesto: '#/administracion/catalogo/recetas',
+  areas: '#/administracion/catalogo/areas',
+  promociones: '#/administracion/promociones',
+  mesas: '#/administracion/mesas',
+  insumos: '#/inventario/insumos',
+  ajustes_inventario: '#/inventario/ajustes',
+  facturas_compra: '#/inventario/compras',
+  proveedores: '#/inventario/proveedores',
 };
 
 interface ParsedRoute {
@@ -113,7 +111,7 @@ async function dispatch(root: HTMLElement): Promise<void> {
   const user = getCurrentUser();
   const { name, params } = parseHash();
 
-  // Guardia de sesión: sin token/usuario → login.
+  // Guardia de sesión: sin token/usuario → inicio de sesión.
   if (!user) {
     if (name !== '' && name !== 'login') {
       window.location.hash = '#/login';
@@ -125,22 +123,49 @@ async function dispatch(root: HTMLElement): Promise<void> {
     return;
   }
 
-  // Con sesión: la ruta de login redirige al panel.
-  if (name === '' || name === 'login' || !routes[name]) {
-    window.location.hash = '#/panel';
+  const home = homeHashForRole(user.role);
+
+  // Con sesión, la raíz y el login llevan a la pantalla del rol.
+  if (name === '' || name === 'login' || name === 'panel') {
+    if (window.location.hash !== home) {
+      window.location.hash = home;
+      return;
+    }
+    void renderRoute(root, routes.salon, []);
     return;
   }
 
+  // Compatibilidad de hashes antiguos.
+  const alias = LEGACY_ALIASES[name];
+  if (alias !== undefined) {
+    const target = alias === '' ? home : alias;
+    if (window.location.hash !== target) {
+      window.location.hash = target;
+      return;
+    }
+  }
+
   const route = routes[name];
+  if (!route) {
+    window.location.hash = home;
+    return;
+  }
+
   if (route.roles && !route.roles.includes(user.role)) {
     root.innerHTML = '';
-    const shell = buildShell(user, '');
+    const shell = buildShell(user, route.section);
     root.appendChild(shell.element);
     renderNotAuthorized(shell.content);
     updateNetworkIndicators();
     return;
   }
 
+  await renderRoute(root, route, params);
+}
+
+async function renderRoute(root: HTMLElement, route: RouteDef, params: string[]): Promise<void> {
+  const user = getCurrentUser();
+  if (!user) return;
   const shell = buildShell(user, route.section);
   root.innerHTML = '';
   root.appendChild(shell.element);

@@ -1,17 +1,17 @@
-import { ApiError, errorMessage } from '../api/http';
-import { confirmDialog } from '../ui/dialog';
+import { ApiError } from '../api/http';
+import { errorMessage } from '../api/http';
+import { alertDialog, confirmDialog } from '../ui/dialog';
 import { toast } from '../ui/dom';
-import { clearSession, fetchSession, performLogout } from './session';
+import { clearSession, fetchSession, performLogout, performLocalLogout } from './session';
 
 /**
- * Cierre de sesión explícito con validación de comandas abiertas (RF-05).
+ * Cierre de sesión (RF-05).
  *
- * Flujo:
- *  1. GET /api/auth/session → cantidad de comandas abiertas del usuario.
- *  2. Si openOrders > 0 → diálogo de confirmación explícito con el conteo.
- *     Si la validación no fue posible (sin conexión) → diálogo de confirmación
- *     advirtiendo que no se pudo validar.
- *  3. Solo entonces POST /api/auth/logout + limpieza de token y estado.
+ * El backend valida ANTES de confirmar: si el usuario tiene comandas abiertas,
+ * por cobrar o un turno de caja abierto, responde 409 con el mensaje que
+ * explica qué debe concluirse primero. En ese caso la sesión local se
+ * MANTIENE ACTIVA y se muestra la advertencia. Solo con confirmación (200)
+ * se limpia el token local y se vuelve al inicio de sesión.
  */
 export async function requestLogout(): Promise<void> {
   let openOrders: number | null = null;
@@ -36,9 +36,8 @@ export async function requestLogout(): Promise<void> {
       title: 'Cerrar sesión',
       message:
         `Tiene ${openOrders} comanda(s) abierta(s) a su nombre. ` +
-        'Si cierra sesión, estas comandas permanecerán abiertas en el sistema. ' +
-        '¿Desea cerrar sesión de todos modos?',
-      confirmLabel: 'Cerrar sesión',
+        'El sistema le impedirá salir hasta concluir o entregar esas comandas. ¿Desea continuar de todos modos?',
+      confirmLabel: 'Continuar',
       danger: true,
     });
   } else if (validationFailed) {
@@ -51,16 +50,25 @@ export async function requestLogout(): Promise<void> {
       danger: true,
     });
   }
-
   if (!confirmed) return;
 
   try {
     await performLogout();
     toast('Sesión cerrada correctamente.', 'success');
+    window.location.hash = '#/login';
   } catch (error) {
-    // performLogout ya limpió el token local; solo se informa la incidencia.
+    if (error instanceof ApiError && error.status === 409) {
+      // Bloqueo del servidor (comandas o turno abierto): la sesión permanece activa.
+      await alertDialog({
+        title: 'No se puede cerrar sesión todavía',
+        message: errorMessage(error),
+      });
+      return;
+    }
+    // Sin conexión u otro fallo: se cierra localmente para no dejar la sesión
+    // abierta en un dispositivo compartido.
+    performLocalLogout();
     toast(`Sesión cerrada localmente. ${errorMessage(error)}`, 'info');
+    window.location.hash = '#/login';
   }
-
-  window.location.hash = '#/login';
 }

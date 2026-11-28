@@ -1,40 +1,37 @@
 import { apiRequest } from './http';
 import type {
-  PromotionDto,
   CreatePromotionRequest,
+  PromotionDto,
   UpdatePromotionRequest,
 } from './types';
 
-/** GET /api/promotions — listar promociones programadas. */
-export function listPromotions(
-  isActive?: boolean,
-  targetType?: string,
-  targetId?: number
-): Promise<PromotionDto[]> {
-  const params = new URLSearchParams();
-  if (isActive !== undefined) params.append('isActive', String(isActive));
-  if (targetType !== undefined) params.append('targetType', targetType);
-  if (targetId !== undefined) params.append('targetId', String(targetId));
-  const path = `/promotions?${params.toString()}`;
-  return apiRequest<PromotionDto[]>(path);
+export interface PromotionFilters {
+  isActive?: boolean;
+  targetType?: string;
+  targetId?: number;
 }
 
-/** POST /api/promotions — crear nueva promoción programada. */
+/** GET /api/promotions — tarifas promocionales programadas. */
+export function listPromotions(filters: PromotionFilters = {}): Promise<PromotionDto[]> {
+  const params = new URLSearchParams();
+  if (filters.isActive !== undefined) params.append('isActive', String(filters.isActive));
+  if (filters.targetType !== undefined) params.append('targetType', filters.targetType);
+  if (filters.targetId !== undefined) params.append('targetId', String(filters.targetId));
+  const query = params.toString();
+  return apiRequest<PromotionDto[]>(query.length > 0 ? `/promotions?${query}` : '/promotions');
+}
+
+/** POST /api/promotions — crea una promoción programada. */
 export function createPromotion(input: CreatePromotionRequest): Promise<PromotionDto> {
   return apiRequest<PromotionDto>('/promotions', { method: 'POST', body: input });
 }
 
-/** PUT /api/promotions/{id} — actualizar promoción. */
+/** PUT /api/promotions/{id} — actualiza (y activa/desactiva) una promoción. */
 export function updatePromotion(id: number, input: UpdatePromotionRequest): Promise<PromotionDto> {
   return apiRequest<PromotionDto>(`/promotions/${id}`, { method: 'PUT', body: input });
 }
 
-/** PUT /api/promotions/{id}/activar — activar promoción. */
-export function activatePromotion(id: number): Promise<PromotionDto> {
-  return apiRequest<PromotionDto>(`/promotions/${id}/activar`, { method: 'PUT' });
-}
-
-/** PUT /api/promotions/{id}/desactivar — desactivar promoción. */
-export function deactivatePromotion(id: number): Promise<PromotionDto> {
-  return apiRequest<PromotionDto>(`/promotions/${id}/desactivar`, { method: 'PUT' });
+/** DELETE /api/promotions/{id} — elimina una promoción. */
+export function deletePromotion(id: number): Promise<void> {
+  return apiRequest<void>(`/promotions/${id}`, { method: 'DELETE' });
 }

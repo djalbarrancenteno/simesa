@@ -4,35 +4,34 @@ import type { SystemConfigDto, SystemConfigRequest } from '../api/types';
 import { el, clear, formatUtc, renderError, renderLoading, textField, toast } from '../ui/dom';
 import type { FieldHandle } from '../ui/dom';
 
-/** Límite del backend (§4.3.1 del spec M6): 2 MiB. */
+/** Límite del servidor al subir el logotipo: 2 MiB. */
 const MAX_LOGO_BYTES = 2 * 1024 * 1024;
-/** Extensiones aceptadas por el backend (case-insensitive). */
-const LOGO_EXTENSIONS: readonly string[] = ['png', 'jpg', 'jpeg'];
+/** Extensiones aceptadas por el servidor. */
+const LOGO_EXTENSIONS: readonly string[] = ['png', 'jpg', 'jpeg', 'webp'];
 
 /**
- * Configuración del Sistema (Módulo 6, RF-30/RF-31): exclusiva del administrador
- * (el router ya restringe la ruta). Edita identidad fiscal, tasa BCV y
- * alícuotas IVA/IGTF, y gestiona la carga/previsualización del logotipo
- * (multipart; nunca base64, §9.3 del contrato).
+ * Empresa e impuestos: identidad fiscal del establecimiento, tasa de cambio
+ * BCV, alícuotas de IVA e IGTF y logotipo para comprobantes. La edición es
+ * exclusiva del administrador.
  */
 export async function renderConfiguracion(content: HTMLElement): Promise<void> {
-  renderLoading(content, 'Cargando configuración…');
+  renderLoading(content, 'Cargando datos de la empresa…');
   let config: SystemConfigDto;
   try {
     config = await getSystemConfig();
   } catch (error) {
     clear(content);
-    content.appendChild(el('h1', { class: 'page-title', text: 'Configuración del Sistema' }));
+    content.appendChild(el('h2', { class: 'section-title', text: 'Empresa e impuestos' }));
     renderError(content, errorMessage(error), () => void renderConfiguracion(content));
     return;
   }
 
   clear(content);
-  content.appendChild(el('h1', { class: 'page-title', text: 'Configuración del Sistema' }));
+  content.appendChild(el('h2', { class: 'section-title', text: 'Empresa e impuestos' }));
   content.appendChild(
     el('p', {
       class: 'page-subtitle',
-      text: 'Identidad fiscal, tasa BCV, alícuotas IVA/IGTF y logotipo institucional.',
+      text: 'Identidad fiscal, tasa de cambio y alícuotas que se aplican a los cobros.',
     }),
   );
 
@@ -40,13 +39,13 @@ export async function renderConfiguracion(content: HTMLElement): Promise<void> {
 
   /* --------------------------- Card del logotipo -------------------------- */
   const logoCard = el('div', { class: 'card' });
-  logoCard.appendChild(el('h2', { class: 'card-title', text: 'Logotipo institucional' }));
+  logoCard.appendChild(el('h3', { class: 'card-title', text: 'Logotipo del establecimiento' }));
   const previewRegion = el('div');
   logoCard.appendChild(previewRegion);
   logoCard.appendChild(
     el('p', {
       class: 'muted',
-      text: 'PNG o JPG, máximo 2 MB. El archivo se guarda en el servidor y queda disponible para los comprobantes.',
+      text: 'PNG, JPG o WEBP, máximo 2 MB. El logotipo se muestra en la barra lateral y en los comprobantes.',
     }),
   );
 
@@ -82,7 +81,7 @@ export async function renderConfiguracion(content: HTMLElement): Promise<void> {
     id: 'logo-upload',
     class: 'input',
     type: 'file',
-    accept: '.png,.jpg,.jpeg,image/png,image/jpeg',
+    accept: '.png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp',
   });
   fileInput.addEventListener('change', () => {
     const file = fileInput.files !== null && fileInput.files.length > 0 ? fileInput.files[0] : null;
@@ -90,7 +89,7 @@ export async function renderConfiguracion(content: HTMLElement): Promise<void> {
     if (file === null) return;
     const ext = (file.name.split('.').pop() ?? '').toLowerCase();
     if (!LOGO_EXTENSIONS.includes(ext)) {
-      toast('El logotipo debe ser un archivo PNG o JPG', 'error');
+      toast('El logotipo debe ser un archivo PNG, JPG o WEBP', 'error');
       return;
     }
     if (file.size > MAX_LOGO_BYTES) {
@@ -118,9 +117,9 @@ export async function renderConfiguracion(content: HTMLElement): Promise<void> {
   content.appendChild(logoCard);
   void loadPreview();
 
-  /* ------------------------ Card de datos fiscales ------------------------ */
+  /* ------------------------ Datos fiscales y tasas ------------------------ */
   const formCard = el('div', { class: 'card' });
-  formCard.appendChild(el('h2', { class: 'card-title', text: 'Datos fiscales y parámetros' }));
+  formCard.appendChild(el('h3', { class: 'card-title', text: 'Datos fiscales y tasas' }));
   const nameField = textField('Razón social', { value: config.companyName, maxlength: 150 });
   const taxIdField = textField('RIF de la empresa', { value: config.companyTaxId, maxlength: 30 });
   const addressField = textField('Dirección fiscal', { value: config.address });
@@ -132,7 +131,7 @@ export async function renderConfiguracion(content: HTMLElement): Promise<void> {
   formCard.appendChild(
     el('p', {
       class: 'muted',
-      text: 'El logotipo se gestiona con la carga de arriba. Los cambios aplican a cobros subsiguientes; las facturas emitidas no se recalculan.',
+      text: 'El logotipo se gestiona arriba. Los cambios aplican a los cobros siguientes; los comprobantes ya emitidos no se recalculan.',
     }),
   );
   const updatedLabel = el('p', { class: 'muted', text: `Última actualización: ${formatUtc(config.updatedAt)}` });

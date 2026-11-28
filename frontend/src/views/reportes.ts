@@ -20,7 +20,7 @@ import {
   toast,
 } from '../ui/dom';
 
-/** Formato monetario a 2 decimales (solo presentación; los totales los calcula el backend). */
+/** Formato monetario a 2 decimales (solo presentación; los totales los calcula el servidor). */
 const fmt = (value: number | null): string => (value === null ? '—' : value.toFixed(2));
 
 /** Tarjeta KPI compacta. */
@@ -34,20 +34,21 @@ function kpiCard(label: string, value: string): HTMLElement {
 type ReportTab = 'cash' | 'operations';
 
 /**
- * Reportes y Exportación (Módulo 6, RF-32/RF-33): exclusivo del administrador
- * (función de supervisión, §9.2 del contrato; el router restringe la ruta).
- * Muestra el balance de caja consolidado y el reporte operativo con filtros de
- * fecha/cajero/turno, y descarga los datasets ventas/compras/anulaciones en
- * CSV o XLSX con el nombre de archivo que entrega el backend.
+ * Reportes de caja para el administrador: balance consolidado por turno,
+ * reporte operativo (ventas, anulaciones, pagos y compras) y descarga de
+ * archivos para revisión contable, con filtros de fecha, cajero y turno.
+ * Todos los totales llegan calculados por el servidor.
  */
-export async function renderReportes(content: HTMLElement): Promise<void> {
+export async function renderReportesCaja(content: HTMLElement): Promise<void> {
   clear(content);
-  content.appendChild(el('h1', { class: 'page-title', text: 'Reportes y Exportación' }));
   content.appendChild(
-    el('p', {
-      class: 'page-subtitle',
-      text: 'Balance de caja, reporte operativo y exportación para auditoría externa (Módulo 6).',
-    }),
+    el('div', { class: 'page-head' }, [
+      el('h1', { class: 'page-title', text: 'Reportes de caja' }),
+      el('p', {
+        class: 'page-subtitle',
+        text: 'Balance consolidado, reporte operativo y descargas para revisión contable.',
+      }),
+    ]),
   );
 
   let activeTab: ReportTab = 'cash';
@@ -77,10 +78,10 @@ export async function renderReportes(content: HTMLElement): Promise<void> {
   /* -------------------------------- Filtros ------------------------------ */
   const fromField = textField('Desde (fecha, inclusiva)', { type: 'date' });
   const toField = textField('Hasta (fecha, inclusiva)', { type: 'date' });
-  const userField = textField('Cajero — userId (opcional)', { type: 'number', placeholder: 'Todos' });
-  const shiftField = textField('Turno — cashShiftId (opcional)', { type: 'number', placeholder: 'Todos' });
+  const userField = textField('Cajero — identificador (opcional)', { type: 'number', placeholder: 'Todos' });
+  const shiftField = textField('Turno — número (opcional)', { type: 'number', placeholder: 'Todos' });
 
-  /** Lee y normaliza los filtros; devuelve null si el rango es inválido (espejo del 400 del backend). */
+  /** Lee y normaliza los filtros; null si el rango es inválido. */
   function readFilters(): ReportFilters | null {
     const from = fromField.input.value.trim();
     const to = toField.input.value.trim();
@@ -120,7 +121,7 @@ export async function renderReportes(content: HTMLElement): Promise<void> {
   filtersCard.appendChild(el('h2', { class: 'card-title', text: 'Filtros' }));
   filtersCard.append(fromField.wrap, toField.wrap, userField.wrap, shiftField.wrap);
   filtersCard.appendChild(
-    el('p', { class: 'muted', text: 'Fechas ISO AAAA-MM-DD inclusivas en UTC. Los filtros se combinan con AND.' }),
+    el('p', { class: 'muted', text: 'Las fechas son inclusivas y los filtros se combinan entre sí.' }),
   );
   filtersCard.appendChild(el('div', { class: 'toolbar' }, [consultBtn, clearBtn]));
 
@@ -140,7 +141,7 @@ export async function renderReportes(content: HTMLElement): Promise<void> {
 
   function renderCashReport(report: CashBalanceReportDto): void {
     clear(resultsSection);
-    resultsSection.appendChild(el('h2', { class: 'section-title', text: 'Cuadre de caja' }));
+    resultsSection.appendChild(el('h2', { class: 'section-title', text: 'Cuadre de caja consolidado' }));
     const totals = report.totals;
     const grid = el('div', { class: 'kpi-grid' });
     grid.append(
@@ -180,8 +181,8 @@ export async function renderReportes(content: HTMLElement): Promise<void> {
       tr.append(
         el('td', { text: `#${shift.id}` }),
         el('td', { text: shift.cashierName }),
-        el('td', { text: formatUtc(shift.openedAt) }),
-        el('td', { text: shift.closedAt !== null ? formatUtc(shift.closedAt) : '—' }),
+        el('td', { class: 'cell-utc', text: formatUtc(shift.openedAt) }),
+        el('td', { class: 'cell-utc', text: shift.closedAt !== null ? formatUtc(shift.closedAt) : '—' }),
       );
       const statusCell = el('td');
       statusCell.appendChild(
@@ -205,7 +206,7 @@ export async function renderReportes(content: HTMLElement): Promise<void> {
     resultsSection.appendChild(
       el('p', {
         class: 'muted',
-        text: 'El contado y la diferencia consolidados solo suman turnos cerrados (un turno OPEN no tiene acta).',
+        text: 'El contado y la diferencia consolidados solo suman turnos cerrados.',
       }),
     );
   }
@@ -265,7 +266,7 @@ export async function renderReportes(content: HTMLElement): Promise<void> {
 
   /* ------------------------------ Exportación ---------------------------- */
   const datasetField = selectField(
-    'Dataset a exportar',
+    'Contenido a descargar',
     [
       { value: 'sales', label: 'Ventas (incluidas las anuladas, con marca)' },
       { value: 'purchases', label: 'Compras' },
@@ -295,12 +296,12 @@ export async function renderReportes(content: HTMLElement): Promise<void> {
   csvBtn.addEventListener('click', () => void onExport('csv'));
   xlsxBtn.addEventListener('click', () => void onExport('xlsx'));
 
-  exportCard.appendChild(el('h2', { class: 'card-title', text: 'Exportación para auditoría' }));
+  exportCard.appendChild(el('h2', { class: 'card-title', text: 'Descargas para revisión contable' }));
   exportCard.appendChild(datasetField.wrap);
   exportCard.appendChild(
     el('p', {
       class: 'muted',
-      text: 'Las descargas aplican los filtros activos. El CSV es UTF-8 con BOM y el XLSX es un libro mínimo sin estilos.',
+      text: 'Las descargas aplican los filtros activos y conservan el nombre de archivo generado por el sistema.',
     }),
   );
   exportCard.appendChild(el('div', { class: 'toolbar' }, [csvBtn, xlsxBtn]));

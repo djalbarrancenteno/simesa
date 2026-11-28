@@ -20,14 +20,16 @@ interface AreaRow {
   categoriesCount: number;
 }
 
-/** Áreas de preparación (RF-18, CH-M04-01): destinos de despacho del menú (solo admin). */
+/** Áreas de preparación: destinos de despacho de los productos del menú. */
 export async function renderAreasPreparacion(content: HTMLElement): Promise<void> {
   content.innerHTML = '';
-  content.appendChild(el('h1', { class: 'page-title', text: 'Áreas de Preparación' }));
+  content.appendChild(el('h2', { class: 'section-title', text: 'Áreas de preparación' }));
   content.appendChild(
-    el('p', { class: 'page-subtitle', text: 'Destinos de despacho de los productos del menú (RF-18).' }),
+    el('p', {
+      class: 'page-subtitle',
+      text: 'Destinos de despacho de cocina y barra (Ej. Cocina, Barra, Parrilla).',
+    }),
   );
-  content.appendChild(el('a', { class: 'btn btn-ghost', href: '#/kds', text: '← Volver al KDS' }));
 
   const region = el('div', { class: 'list-region' });
   content.appendChild(region);

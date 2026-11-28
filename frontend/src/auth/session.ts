@@ -97,15 +97,18 @@ export function fetchSession(): Promise<SessionResponse> {
 }
 
 /**
- * POST /auth/logout y limpieza local.
- * El token local se elimina siempre (incluso si el POST falla por red) para no
- * dejar sesiones abiertas en una tablet compartida; el JWT del backend caduca
- * a las 12 h de todas formas.
+ * POST /auth/logout con validación previa del servidor (RF-05).
+ * Solo limpia el token local cuando el backend confirma el cierre (200).
+ * Si responde 409 (comandas abiertas/por cobrar o turno de caja sin cerrar)
+ * lanza el error SIN limpiar la sesión: el usuario debe concluir primero.
+ * En fallos de red limpia localmente (dispositivos compartidos).
  */
 export async function performLogout(): Promise<void> {
-  try {
-    await logoutRequest();
-  } finally {
-    clearSession();
-  }
+  await logoutRequest();
+  clearSession();
+}
+
+/** Cierra la sesión localmente sin consultar al servidor. */
+export function performLocalLogout(): void {
+  clearSession();
 }

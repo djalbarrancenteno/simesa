@@ -1,68 +1,58 @@
 import { apiRequest } from './http';
 import type {
-  ProductSimpleDto,
-  ProductCompositeDto,
   CreateProductSimpleRequest,
-  CreateRecipeRequest,
-  RecipeLineDto,
+  ProductCompositeDto,
+  ProductSimpleDto,
 } from './types';
 
-/** GET /api/products/simple — listar productos simples de venta directa. */
-export function listProductsSimple(
-  categoryId?: number,
-  isComposite?: boolean,
-  destinationArea?: string,
-  isActive?: boolean,
-  available?: boolean
-): Promise<ProductSimpleDto[]> {
-  const params: URLSearchParams = new URLSearchParams();
-  if (categoryId !== undefined) params.append('categoryId', String(categoryId));
-  if (isComposite !== undefined) params.append('isComposite', String(isComposite));
-  if (destinationArea !== undefined) params.append('destinationArea', destinationArea);
-  if (isActive !== undefined) params.append('isActive', String(isActive));
-  if (available !== undefined) params.append('available', String(available));
-  const path = `/products/simple?${params.toString()}`;
-  return apiRequest<ProductSimpleDto[]>(path);
+export interface ProductFilters {
+  categoryId?: number;
+  isComposite?: boolean;
+  destinationArea?: string;
+  isActive?: boolean;
+  available?: boolean;
 }
 
-/** GET /api/products/compuesto — listar productos compuestos (con recetas). */
-export function listProductsComposite(
-  categoryId?: number,
-  isComposite?: boolean,
-  destinationArea?: string,
-  isActive?: boolean
-): Promise<ProductCompositeDto[]> {
+function buildQuery(filters: ProductFilters): string {
   const params = new URLSearchParams();
-  if (categoryId !== undefined) params.append('categoryId', String(categoryId));
-  if (isComposite !== undefined) params.append('isComposite', String(isComposite));
-  if (destinationArea !== undefined) params.append('destinationArea', destinationArea);
-  if (isActive !== undefined) params.append('isActive', String(isActive));
-  const path = `/products/compuesto?${params.toString()}`;
-  return apiRequest<ProductCompositeDto[]>(path);
+  if (filters.categoryId !== undefined) params.append('categoryId', String(filters.categoryId));
+  if (filters.isComposite !== undefined) params.append('isComposite', String(filters.isComposite));
+  if (filters.destinationArea !== undefined) params.append('destinationArea', filters.destinationArea);
+  if (filters.isActive !== undefined) params.append('isActive', String(filters.isActive));
+  if (filters.available !== undefined) params.append('available', String(filters.available));
+  const query = params.toString();
+  return query.length > 0 ? `?${query}` : '';
 }
 
-/** POST /api/products/simple — registrar producto simple de venta directa. */
-export function createProductSimple(input: CreateProductSimpleRequest): Promise<ProductSimpleDto> {
-  return apiRequest<ProductSimpleDto>('/products/simple', { method: 'POST', body: input });
+/** GET /api/products — catálogo completo con disponibilidad dinámica. */
+export function listProducts(filters: ProductFilters = {}): Promise<(ProductSimpleDto | ProductCompositeDto)[]> {
+  return apiRequest<(ProductSimpleDto | ProductCompositeDto)[]>(`/products${buildQuery(filters)}`);
 }
 
-/** PUT /api/products/{id} — modificar producto (simple o compuesto). */
-export function updateProduct(id: number, isComposite: boolean, input: CreateProductSimpleRequest): Promise<ProductSimpleDto | ProductCompositeDto> {
-  const path = isComposite ? `/products/composite/${id}` : `/products/simple/${id}`;
-  return apiRequest<ProductSimpleDto | ProductCompositeDto>(path, { method: 'PUT', body: input });
+/** GET /api/products?isComposite=false — productos de venta directa. */
+export function listProductsSimple(filters: ProductFilters = {}): Promise<ProductSimpleDto[]> {
+  return listProducts({ ...filters, isComposite: false }) as Promise<ProductSimpleDto[]>;
 }
 
-/** GET /api/recipes — listar todas las líneas de receta. */
-export function listRecipes(): Promise<RecipeLineDto[]> {
-  return apiRequest<RecipeLineDto[]>('/recipes');
+/** GET /api/products?isComposite=true — productos compuestos (recetas). */
+export function listProductsComposite(filters: ProductFilters = {}): Promise<ProductCompositeDto[]> {
+  return listProducts({ ...filters, isComposite: true }) as Promise<ProductCompositeDto[]>;
 }
 
-/** POST /api/recipes — agregar nueva línea de receta. */
-export function createRecipe(input: CreateRecipeRequest): Promise<RecipeLineDto> {
-  return apiRequest<RecipeLineDto>('/recipes', { method: 'POST', body: input });
+/** POST /api/products — registra un producto (simple o compuesto). */
+export function createProduct(input: CreateProductSimpleRequest): Promise<ProductSimpleDto | ProductCompositeDto> {
+  return apiRequest<ProductSimpleDto | ProductCompositeDto>('/products', { method: 'POST', body: input });
 }
 
-/** DELETE /api/recipes/{id} — eliminar línea de receta. */
-export function deleteRecipe(id: number): Promise<void> {
-  return apiRequest<void>(`/recipes/${id}`, { method: 'DELETE' });
+/** PUT /api/products/{id} — modifica un producto (simple o compuesto). */
+export function updateProduct(
+  id: number,
+  input: CreateProductSimpleRequest,
+): Promise<ProductSimpleDto | ProductCompositeDto> {
+  return apiRequest<ProductSimpleDto | ProductCompositeDto>(`/products/${id}`, { method: 'PUT', body: input });
+}
+
+/** DELETE /api/products/{id} — desactiva un producto (baja lógica). */
+export function deactivateProduct(id: number): Promise<void> {
+  return apiRequest<void>(`/products/${id}`, { method: 'DELETE' });
 }

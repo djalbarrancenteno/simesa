@@ -1,21 +1,6 @@
 import { errorMessage, isOffline } from '../api/http';
-import {
-  createTerminal,
-  deleteTerminal,
-  listTerminals,
-  setTerminalAuthorization,
-  updateTerminal,
-} from '../api/terminals';
+import { createTerminal, listTerminals, setTerminalAuthorization, updateTerminal } from '../api/terminals';
 import { AREA_TYPES, type AreaType, type TerminalDto } from '../api/types';
-import {
-  STORE_TERMINALS,
-  getAll,
-  getSyncMeta,
-  markSynced,
-  replaceAll,
-  toUtcMs,
-  type TerminalRecord,
-} from '../db/index';
 import { confirmDialog, openDialog } from '../ui/dialog';
 import {
   clear,
@@ -28,8 +13,9 @@ import {
   selectField,
   textField,
   toast,
-  type FieldHandle,
 } from '../ui/dom';
+import type { FieldHandle } from '../ui/dom';
+import { getTerminalCode } from '../terminals/heartbeat';
 
 /** Fila común para listar terminales (remotos o desde la caché local). */
 interface TerminalRow {
@@ -38,6 +24,8 @@ interface TerminalRow {
   name: string;
   areaType: AreaType;
   authorized: boolean;
+  connectionStatus: string;
+  connectionStatusLabel: string;
   /** Epoch ms UTC. */
   createdAt: number;
 }
@@ -47,21 +35,35 @@ interface LoadOptions {
   syncedAt?: number;
 }
 
-/** Gestión de terminales — CH-M01-06 (solo rol admin, RF-04). */
+/**
+ * Terminales del negocio: registro de dispositivos por área operativa,
+ * autorización para operar y estado real de conexión. Cada dispositivo se
+ * vincula con su código desde el panel «Terminal de este dispositivo» de la
+ * barra lateral; mientras la sesión esté abierta anuncia su presencia.
+ */
 export async function renderTerminales(content: HTMLElement): Promise<void> {
   clear(content);
-  content.appendChild(el('h1', { class: 'page-title', text: 'Terminales' }));
+  content.appendChild(el('h2', { class: 'section-title', text: 'Terminales del negocio' }));
   content.appendChild(
     el('p', {
-      class: 'page-subtitle',
-      text: 'Registro, autorización y baja de dispositivos asignados por área operativa (RF-04).',
+      class: 'muted',
+      text:
+        'Registre cada tablet o punto de venta, autorícelo y asígnele su área. ' +
+        'El dispositivo se conecta al configurar su código en «Terminal de este dispositivo» (barra lateral).',
     }),
   );
 
-  const region = el('div', { class: 'list-region' });
+  const region = el('div');
   const createBtn = el('button', { class: 'btn btn-primary', type: 'button', text: 'Nuevo terminal' });
-  const toolbar = el('div', { class: 'toolbar' }, [createBtn]);
-  content.append(toolbar, region);
+  const thisDevice = getTerminalCode();
+  const deviceHint = thisDevice
+    ? el('p', { class: 'muted', text: `Este equipo está vinculado al terminal «${thisDevice}».` })
+    : el('p', {
+        class: 'muted',
+        text: 'Este equipo aún no tiene código de terminal configurado.',
+      });
+  const toolbar = el('div', { class: 'toolbar toolbar-start' }, [createBtn]);
+  content.append(toolbar, deviceHint, region);
 
   createBtn.addEventListener('click', () => openTerminalForm(null, () => loadTerminals(region)));
   await loadTerminals(region);
@@ -73,39 +75,31 @@ async function loadTerminals(region: HTMLElement): Promise<void> {
   renderLoading(region, 'Cargando terminales…');
   try {
     const terminals = await listTerminals();
-    try {
-      await replaceAll(STORE_TERMINALS, terminals.map(toRecord));
-      await markSynced(STORE_TERMINALS);
-    } catch (cacheError) {
-      console.warn('No se pudo actualizar la caché local de terminales:', cacheError);
-    }
-    renderTerminalsTable(region, terminals.map(toRecord), { fromCache: false });
+    renderTerminalsTable(region, terminals.map(toRow), { fromCache: false });
   } catch (error) {
     if (isOffline(error)) {
-      try {
-        const cached = await getAll<TerminalRecord>(STORE_TERMINALS);
-        const meta = await getSyncMeta(STORE_TERMINALS);
-        if (cached.length > 0) {
-          renderTerminalsTable(region, cached, { fromCache: true, syncedAt: meta?.syncedAt });
-          return;
-        }
-      } catch (dbError) {
-        console.warn('No se pudo leer la caché local de terminales:', dbError);
-      }
+      const banner = noticeBanner('warn', 'Sin conexión: el estado de los terminales requiere del servidor.');
+      const retry = el('button', { class: 'btn btn-sm btn-ghost', type: 'button', text: 'Reintentar' });
+      retry.addEventListener('click', () => void loadTerminals(region));
+      banner.appendChild(retry);
+      region.innerHTML = '';
+      region.appendChild(banner);
+      return;
     }
     renderError(region, errorMessage(error), () => loadTerminals(region));
   }
 }
 
-function toRecord(terminal: TerminalDto): TerminalRecord {
+function toRow(terminal: TerminalDto): TerminalRow {
   return {
     id: terminal.id,
     code: terminal.code,
     name: terminal.name,
     areaType: terminal.areaType,
     authorized: terminal.authorized,
-    active: terminal.active ?? true,
-    createdAt: toUtcMs(terminal.createdAt),
+    connectionStatus: terminal.connectionStatus,
+    connectionStatusLabel: terminal.connectionStatusLabel,
+    createdAt: Date.parse(terminal.createdAt),
   };
 }
 
@@ -120,28 +114,16 @@ function renderTerminalsTable(
 
   if (rows.length === 0) {
     if (options.fromCache) {
-      renderError(container, 'Sin conexión y sin datos en la caché local.', () => loadTerminals(container));
+      renderError(container, 'Sin conexión y sin datos guardados.', () => loadTerminals(container));
     } else {
       renderEmpty(container, 'No hay terminales registrados. Use «Nuevo terminal» para dar de alta el primer dispositivo.');
     }
     return;
   }
 
-  if (options.fromCache) {
-    const when = options.syncedAt ? formatUtc(options.syncedAt) : 'sin registrar';
-    const banner = noticeBanner(
-      'warn',
-      `Sin conexión: mostrando la copia local de terminales (última sincronización: ${when}).`,
-    );
-    const retry = el('button', { class: 'btn btn-sm btn-ghost', type: 'button', text: 'Reintentar' });
-    retry.addEventListener('click', () => void loadTerminals(container));
-    banner.appendChild(retry);
-    container.appendChild(banner);
-  }
-
   const table = el('table', { class: 'table' });
   const headRow = el('tr');
-  for (const title of ['Código', 'Nombre', 'Área', 'Autorización', 'Creado (UTC)', 'Acciones']) {
+  for (const title of ['Código', 'Nombre', 'Área', 'Autorización', 'Conexión', 'Registrado', 'Acciones']) {
     headRow.appendChild(el('th', { scope: 'col', text: title }));
   }
   table.appendChild(el('thead', {}, [headRow]));
@@ -164,19 +146,22 @@ function buildTerminalRow(row: TerminalRow, container: HTMLElement): HTMLElement
     el('td', {}, [
       el('span', {
         class: row.authorized ? 'badge badge-ok' : 'badge badge-muted',
-        text: row.authorized ? 'Autorizado' : 'No autorizado',
+        text: row.authorized ? 'Autorizado' : 'Sin autorizar',
+      }),
+    ]),
+  );
+  // Estado real de conexión: «Conectado»/«Desconectado» tal como lo refleja
+  // el servidor tras el latido autenticado del dispositivo.
+  const connected = row.connectionStatus === 'CONNECTED';
+  tr.appendChild(
+    el('td', {}, [
+      el('span', {
+        class: connected ? 'badge badge-ok' : 'badge badge-warn',
+        text: connected ? 'Conectado' : 'Desconectado',
       }),
     ]),
   );
   tr.appendChild(el('td', { class: 'cell-utc', text: formatUtc(row.createdAt) }));
-
-  // Nueva celda: estado activo/inactivo
-  const statusCell = el('td', { class: 'cell-status' });
-  const statusBadge = el('span', {
-    class: row.authorized ? 'badge badge-ok' : 'badge badge-muted',
-    text: row.authorized ? 'Activo' : 'Inactivo',
-  });
-  statusCell.appendChild(statusBadge);
 
   const actions = el('td', { class: 'cell-actions' });
   actions.appendChild(actionButton('Editar', () => openTerminalForm(row, reload)));
@@ -187,8 +172,6 @@ function buildTerminalRow(row: TerminalRow, container: HTMLElement): HTMLElement
       row.authorized ? 'btn-danger' : 'btn-ok',
     ),
   );
-  actions.appendChild(actionButton('Eliminar', () => void removeTerminal(row, reload), 'btn-danger'));
-  tr.appendChild(statusCell);
   tr.appendChild(actions);
   return tr;
 }
@@ -221,81 +204,55 @@ async function toggleAuthorization(row: TerminalRow, reload: () => Promise<void>
   }
 }
 
-async function removeTerminal(row: TerminalRow, reload: () => Promise<void>): Promise<void> {
-  const confirmed = await confirmDialog({
-    title: 'Eliminar terminal',
-    message:
-      `¿Eliminar el terminal «${row.name}» (${row.code})? ` +
-      'Esta acción no se puede deshacer.',
-    confirmLabel: 'Eliminar',
-    danger: true,
-  });
-  if (!confirmed) return;
-  try {
-    await deleteTerminal(row.id);
-    toast('Terminal eliminado.', 'success');
-    await reload();
-  } catch (error) {
-    toast(errorMessage(error), 'error');
-  }
-}
-
-
 /* --------------------------- Diálogo crear/editar ----------------------- */
 
 function openTerminalForm(existing: TerminalRow | null, reload: () => Promise<void>): void {
-  const current = existing;
-  const isEdit = current !== null;
+  const isEdit = existing !== null;
   const handle = openDialog(isEdit ? 'Editar terminal' : 'Nuevo terminal');
 
   const alertNode = el('p', { class: 'alert alert-error', role: 'alert', hidden: '' });
   handle.body.appendChild(alertNode);
 
   let codeField: FieldHandle | null = null;
-  if (current === null) {
-    codeField = textField('Código', {
+  if (existing === null) {
+    const field = textField('Código único del dispositivo', {
       maxlength: 50,
-      placeholder: 'Serial o código único (máx. 50)',
+      placeholder: 'Ej. TABLET-SALON-01',
     });
-    handle.body.appendChild(codeField.wrap);
+    codeField = field;
+    handle.body.appendChild(field.wrap);
   } else {
     handle.body.appendChild(
       el('div', { class: 'field' }, [
-        el('label', { text: 'Código' }),
-        el('p', { class: 'readonly-value', text: current.code }),
+        el('label', { text: 'Código del dispositivo' }),
+        el('p', { class: 'readonly-value', text: existing.code }),
+        el('p', { class: 'muted', text: 'El código identifica al equipo y no puede modificarse.' }),
       ]),
     );
   }
 
-  const nameField = textField('Nombre', {
-    value: current?.name ?? '',
+  const nameField = textField('Nombre visible', {
+    value: existing?.name ?? '',
     maxlength: 100,
-    placeholder: 'Ej. Tablet Salón 01 (máx. 100)',
+    placeholder: 'Ej. Tablet Salón 01',
   });
   const areaField = selectField(
     'Área operativa',
     AREA_TYPES.map((area) => ({ value: area, label: area })),
-    current?.areaType ?? 'Sala',
+    existing?.areaType ?? 'Sala',
   );
-  const activeField = current !== null ? ({ wrap: document.createElement('div'), isChecked: () => current.authorized ?? true }) : null;
   handle.body.append(nameField.wrap, areaField.wrap);
-  if (activeField) handle.body.appendChild(activeField.wrap);
 
   const cancelBtn = el('button', { class: 'btn btn-ghost', type: 'button', text: 'Cancelar' });
   const submitBtn = el('button', {
     class: 'btn btn-primary',
-    type: 'submit',
-    text: isEdit ? 'Guardar cambios' : 'Crear terminal',
+    type: 'button',
+    text: isEdit ? 'Guardar cambios' : 'Registrar terminal',
   });
   handle.footer.append(cancelBtn, submitBtn);
-  cancelBtn.addEventListener('click', handle.close);
+  cancelBtn.addEventListener('click', () => handle.close());
 
-  handle.form.addEventListener('submit', (event) => {
-    event.preventDefault();
-    void save();
-  });
-
-  async function save(): Promise<void> {
+  submitBtn.addEventListener('click', () => {
     alertNode.hidden = true;
     nameField.setError(null);
     areaField.setError(null);
@@ -304,7 +261,6 @@ function openTerminalForm(existing: TerminalRow | null, reload: () => Promise<vo
     const code = codeField?.input.value.trim() ?? '';
     const name = nameField.input.value.trim();
     const areaType = areaField.input.value as AreaType;
-    const active = activeField ? activeField.isChecked() : (current?.authorized ?? true);
     let valid = true;
 
     if (codeField) {
@@ -325,24 +281,30 @@ function openTerminalForm(existing: TerminalRow | null, reload: () => Promise<vo
     }
     if (!valid) return;
 
-    const originalLabel = submitBtn.textContent;
     submitBtn.disabled = true;
+    const originalLabel = submitBtn.textContent;
     submitBtn.textContent = 'Guardando…';
-    try {
-      if (current !== null) {
-        await updateTerminal(current.id, { name, areaType, active });
-      } else {
-        await createTerminal({ code, name, areaType });
-      }
-      handle.close();
-      toast(current !== null ? 'Terminal actualizado.' : `Terminal «${code}» creado.`, 'success');
-      await reload();
-    } catch (error) {
-      // Muestra el mensaje del backend (409 duplicado, 400 validación, etc.).
-      alertNode.textContent = errorMessage(error);
-      alertNode.hidden = false;
-      submitBtn.disabled = false;
-      submitBtn.textContent = originalLabel;
-    }
-  }
+    const action =
+      existing !== null
+        ? updateTerminal(existing.id, { name, areaType })
+        : createTerminal({ code, name, areaType });
+    void action
+      .then(() => {
+        handle.close();
+        toast(
+          existing !== null
+            ? 'Terminal actualizado.'
+            : `Terminal «${code}» registrado. Autorícelo para habilitarlo.`,
+          'success',
+        );
+        return reload();
+      })
+      .catch((error: unknown) => {
+        // Mensaje del servidor (código duplicado, validación, etc.) tal cual.
+        alertNode.textContent = errorMessage(error);
+        alertNode.hidden = false;
+        submitBtn.disabled = false;
+        submitBtn.textContent = originalLabel;
+      });
+  });
 }

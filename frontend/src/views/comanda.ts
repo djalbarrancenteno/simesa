@@ -9,6 +9,8 @@ import {
   transferOrder,
   updateOrderItem,
 } from '../api/orders';
+import { listPromotions } from '../api/promotions';
+import { listTables } from '../api/tables';
 import type {
   AddOrderItemRequest,
   ModifierInput,
@@ -18,6 +20,7 @@ import type {
   OrderStatus,
   OrderStatusUpdateRequest,
   OrderTransferRequest,
+  PromotionDto,
   UpdateOrderItemRequest,
 } from '../api/types';
 import { getCurrentUser } from '../auth/session';
@@ -28,27 +31,92 @@ import { openDialog } from '../ui/dialog';
 import { el, noticeBanner, renderError, renderLoading, textField, toast } from '../ui/dom';
 
 /**
- * Vista de comanda por mesa (RF-13 a RF-17): captura de ítems con modificadores,
- * envío a cocina, precuenta, traslado, fusión, anulación con merma y cola de
- * sincronización offline (CH-M03-03/06/07/08).
+ * Toma de comanda por mesa: captura de ítems con modificadores y guarniciones,
+ * envío a cocina, precuenta, traslado, fusión y anulaciones con autorización
+ * del administrador. Respeta la custodia de cada comanda: si la atiende otro
+ * mesonero, la vista queda en solo lectura salvo para el administrador.
  */
-export async function renderComanda(content: HTMLElement, params: string[]): Promise<void> {
+
+/** Opciones de montaje de la vista de comanda. */
+export interface ComandaOptions {
+  /** Montaje incrustado (panel de detalle del salón). */
+  embedded?: boolean;
+  /** Al cerrar el panel incrustado (botón «Cerrar»). */
+  onClosePanel?: () => void;
+}
+
+/* ------------------------- Promociones vigentes ------------------------- */
+
+const WEEKDAY_CODES = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'] as const;
+
+/** true si la promoción está vigente AHORA (fecha, día y franja horaria). */
+function isPromotionLive(promo: PromotionDto, now: Date): boolean {
+  if (!promo.isActive) return false;
+  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  if (promo.startDate > today || promo.endDate < today) return false;
+  const dayCode = WEEKDAY_CODES[now.getDay()];
+  const days = (promo.daysOfWeek ?? '').toUpperCase().split(',').map((d) => d.trim());
+  if (days.length > 0 && !days.includes(dayCode)) return false;
+  const minutes = now.getHours() * 60 + now.getMinutes();
+  const toMinutes = (value: string): number => {
+    const [h, m] = value.split(':');
+    return Number(h) * 60 + Number(m ?? '0');
+  };
+  return minutes >= toMinutes(promo.timeStart) && minutes <= toMinutes(promo.timeEnd);
+}
+
+/** Precio promocional de un producto; null si no aplica ninguna tarifa. */
+function promotionPrice(
+  basePrice: number,
+  productId: number,
+  categoryId: number | undefined,
+  promos: readonly PromotionDto[],
+  now: Date,
+): { price: number; promo: PromotionDto } | null {
+  let best: { price: number; promo: PromotionDto } | null = null;
+  for (const promo of promos) {
+    if (!isPromotionLive(promo, now)) continue;
+    const matches =
+      (promo.targetType === 'product' && promo.targetId === productId) ||
+      (promo.targetType === 'category' && categoryId !== undefined && promo.targetId === categoryId);
+    if (!matches) continue;
+    const price =
+      promo.discountType === 'percentage'
+        ? basePrice * (1 - promo.discountValue / 100)
+        : basePrice - promo.discountValue;
+    const safePrice = Math.max(price, 0.01);
+    if (best === null || safePrice < best.price) {
+      best = { price: safePrice, promo };
+    }
+  }
+  return best;
+}
+
+/* ------------------------------ Vista principal ------------------------- */
+
+export async function renderComanda(
+  content: HTMLElement,
+  params: string[],
+  options: ComandaOptions = {},
+): Promise<void> {
   content.innerHTML = '';
   const tableId = Number(params[0] ?? '');
   if (!Number.isInteger(tableId) || tableId <= 0) {
     content.appendChild(el('h1', { class: 'page-title', text: 'Comanda' }));
-    content.appendChild(el('a', { class: 'nav-link', href: '#/salon', text: '← Volver al salón' }));
-    content.appendChild(el('p', { class: 'state-text', text: 'Mesa no válida. Vuelva al salón y seleccione una mesa.' }));
+    content.appendChild(el('a', { class: 'btn btn-ghost', href: '#/salon', text: '← Volver al salón' }));
+    content.appendChild(
+      el('p', { class: 'state-text', text: 'Mesa no válida. Vuelva al salón y seleccione una mesa.' }),
+    );
     return;
   }
 
-  content.appendChild(el('h1', { class: 'page-title', text: `Comanda — Mesa #${tableId}` }));
-  content.appendChild(el('a', { class: 'nav-link', href: '#/salon', text: '← Volver al salón' }));
-  const region = el('div', { class: 'list-region' });
-  content.appendChild(region);
-
   const user = getCurrentUser();
   const isAdmin = user?.role === 'admin';
+  /** Mesonero y administrador pueden operar la comanda; el cajero solo consulta. */
+  const canOperate = user?.role === 'admin' || user?.role === 'waiter';
+
+  const region = el('div', { class: 'comanda-region' });
+  content.appendChild(region);
 
   await load();
 
@@ -108,48 +176,90 @@ export async function renderComanda(content: HTMLElement, params: string[]): Pro
     }).catch(() => undefined);
   }
 
+  /** Custodia de la comanda: solo el mesonero que la abrió (o el admin) edita. */
+  function hasCustody(order: OrderDto): boolean {
+    if (!user) return false;
+    return isAdmin || order.userId === user.id;
+  }
+
   /* ------------------------------ Comanda en línea ------------------------------ */
 
   function renderOnline(order: OrderDto): void {
     mirrorOrder(order);
     region.innerHTML = '';
-    renderHeader(order);
-    renderActions(order);
-    renderItems(order);
-    if (order.status === 'OPEN' || order.status === 'SENT') {
-      renderAddItemForm(order);
+    const editableStatus = order.status === 'OPEN' || order.status === 'SENT';
+    const canEdit = canOperate && editableStatus && hasCustody(order);
+
+    if (!isAdmin && canOperate && !hasCustody(order)) {
+      region.appendChild(
+        noticeBanner(
+          'warn',
+          `Esta comanda está siendo atendida por ${order.userFullName}. Para modificarla, solicite la reasignación a un administrador.`,
+        ),
+      );
     }
+
+    renderHeader(order);
+    renderActions(order, canEdit);
+    renderItems(order, canEdit);
+    if (canEdit) renderAddItemForm(order);
   }
 
   function renderHeader(order: OrderDto): void {
-    const info = el('div', { class: 'toolbar' });
-    info.appendChild(el('span', { class: 'badge badge-role', text: order.statusLabel }));
-    info.appendChild(el('span', { text: `Mesonero: ${order.userFullName}` }));
-    info.appendChild(el('span', { text: `Comensales: ${order.dinersCount}` }));
-    if (order.clientName) info.appendChild(el('span', { text: `Cliente: ${order.clientName}` }));
-    info.appendChild(el('span', { text: `Subtotal: ${order.subtotal.toFixed(2)}` }));
-    info.appendChild(el('span', { text: `Ítems activos: ${order.itemsCount}` }));
-    region.appendChild(info);
+    const head = el('div', { class: 'order-head' });
+    head.appendChild(el('span', { class: 'badge badge-role', text: order.statusLabel }));
+    if (options.embedded && options.onClosePanel) {
+      const closeBtn = el('button', {
+        class: 'btn btn-ghost btn-sm',
+        type: 'button',
+        text: 'Cerrar',
+        title: 'Cerrar el detalle de la comanda',
+      });
+      closeBtn.addEventListener('click', () => options.onClosePanel?.());
+      head.appendChild(closeBtn);
+    }
+    region.appendChild(head);
+
+    const summary = el('div', { class: 'order-summary' }, [
+      el('span', { text: `Mesa ${order.tableNumberIdentifier}` }),
+      el('span', { text: `Atiende: ${order.userFullName}` }),
+      el('span', { text: `Comensales: ${order.dinersCount}` }),
+      el('span', { text: `Subtotal: ${order.subtotal.toFixed(2)} Bs` }),
+      el('span', { text: `Ítems: ${order.itemsCount}` }),
+    ]);
+    if (order.clientName) summary.appendChild(el('span', { text: `Cliente: ${order.clientName}` }));
+    region.appendChild(summary);
   }
 
-  function renderActions(order: OrderDto): void {
-    const editable = order.status === 'OPEN' || order.status === 'SENT';
-    const actions = el('div', { class: 'toolbar' });
-    if (editable && order.status === 'OPEN') {
+  function renderActions(order: OrderDto, canEdit: boolean): void {
+    const actions = el('div', { class: 'toolbar toolbar-start' });
+
+    if (canEdit && order.status === 'OPEN') {
       const sendBtn = el('button', { class: 'btn btn-primary', type: 'button', text: 'Enviar a cocina' });
       sendBtn.addEventListener('click', () => void patchStatus(order, 'SENT'));
       actions.appendChild(sendBtn);
     }
-    if (editable && isAdmin) {
-      const prebillBtn = el('button', { class: 'btn btn-primary', type: 'button', text: 'Precuenta' });
+    if (canOperate && (order.status === 'OPEN' || order.status === 'SENT') && isAdmin) {
+      const prebillBtn = el('button', { class: 'btn btn-primary', type: 'button', text: 'Solicitar precuenta' });
       prebillBtn.addEventListener('click', () => void patchStatus(order, 'PREBILL'));
       actions.appendChild(prebillBtn);
     }
     if (order.status === 'PREBILL') {
-      // (M5) Enlace directo al panel de cobro de Caja.
-      actions.appendChild(el('a', { class: 'btn btn-primary', href: `#/caja/${order.id}`, text: 'Ir a Caja a cobrar' }));
+      // La precuenta sellada y el cobro se gestionan en Caja.
+      if (user?.role === 'admin' || user?.role === 'cashier') {
+        actions.appendChild(
+          el('a', { class: 'btn btn-primary', href: `#/caja/${order.id}`, text: 'Ir a Caja a cobrar' }),
+        );
+      } else {
+        actions.appendChild(
+          el('span', { class: 'badge badge-warn', text: 'Cuenta por cobrar — acuda a Caja' }),
+        );
+      }
     }
-    if (editable) {
+    if (order.status === 'PAID') {
+      actions.appendChild(el('span', { class: 'badge badge-ok', text: 'Cobrada' }));
+    }
+    if (canEdit) {
       const transferBtn = el('button', { class: 'btn btn-ghost', type: 'button', text: 'Trasladar' });
       transferBtn.addEventListener('click', () => openTransferDialog(order));
       const mergeBtn = el('button', { class: 'btn btn-ghost', type: 'button', text: 'Fusionar aquí' });
@@ -171,9 +281,11 @@ export async function renderComanda(content: HTMLElement, params: string[]): Pro
       .catch((error: unknown) => toast(errorMessage(error), 'error'));
   }
 
-  function renderItems(order: OrderDto): void {
+  /* ------------------------------ Ítems ------------------------------ */
+
+  function renderItems(order: OrderDto, canEdit: boolean): void {
     if (order.items.length === 0) {
-      region.appendChild(el('p', { class: 'state-text', text: 'La comanda no tiene ítems todavía.' }));
+      region.appendChild(el('p', { class: 'state-text', text: 'La comanda aún no tiene productos.' }));
       return;
     }
     const table = el('table', { class: 'table' });
@@ -183,12 +295,12 @@ export async function renderComanda(content: HTMLElement, params: string[]): Pro
     }
     table.appendChild(el('thead', {}, [head]));
     const body = el('tbody');
-    for (const item of order.items) body.appendChild(buildItemRow(order, item));
+    for (const item of order.items) body.appendChild(buildItemRow(order, item, canEdit));
     table.appendChild(body);
     region.appendChild(el('div', { class: 'table-wrap' }, [table]));
   }
 
-  function buildItemRow(order: OrderDto, item: OrderItemDto): HTMLElement {
+  function buildItemRow(order: OrderDto, item: OrderItemDto, canEdit: boolean): HTMLElement {
     const tr = el('tr');
     tr.appendChild(el('td', { text: item.productName }));
     tr.appendChild(el('td', { text: String(item.quantity) }));
@@ -207,8 +319,7 @@ export async function renderComanda(content: HTMLElement, params: string[]): Pro
       .join(', ');
     tr.appendChild(el('td', { text: modifierNames }));
     const actions = el('td', { class: 'cell-actions' });
-    const editable = order.status === 'OPEN' || order.status === 'SENT';
-    if (item.status !== 'CANCELLED' && editable) {
+    if (item.status !== 'CANCELLED' && canEdit) {
       const editBtn = el('button', { class: 'btn btn-sm btn-ghost', type: 'button', text: 'Editar' });
       editBtn.addEventListener('click', () => openItemEditDialog(order, item));
       const cancelItemBtn = el('button', { class: 'btn btn-sm btn-danger', type: 'button', text: 'Anular' });
@@ -219,17 +330,103 @@ export async function renderComanda(content: HTMLElement, params: string[]): Pro
     return tr;
   }
 
+  /** Campos de autorización de administrador para anulaciones/reducciones. */
+  function appendAuthorizationFields(host: HTMLElement, needsAuth: boolean): {
+    getAuthorizedByUserId: () => number | undefined;
+  } {
+    if (!needsAuth) {
+      return { getAuthorizedByUserId: () => undefined };
+    }
+    if (isAdmin && user) {
+      host.appendChild(
+        el('p', {
+          class: 'muted',
+          text: `La anulación queda autorizada por su sesión de administrador (${user.fullName}).`,
+        }),
+      );
+      return { getAuthorizedByUserId: () => user.id };
+    }
+    const authField = textField('Identificador del administrador que autoriza', {
+      type: 'number',
+      placeholder: 'Lo encuentra en Administración › Usuarios',
+    });
+    host.appendChild(authField.wrap);
+    return {
+      getAuthorizedByUserId: () => {
+        const raw = authField.input.value.trim();
+        if (raw === '') return undefined;
+        const parsed = Number(raw);
+        return Number.isInteger(parsed) && parsed > 0 ? parsed : -1;
+      },
+    };
+  }
+
   function openItemEditDialog(order: OrderDto, item: OrderItemDto): void {
-    const handle = openDialog('Modificar ítem');
+    const handle = openDialog('Modificar producto de la comanda');
     const quantityField = textField('Cantidad', { type: 'number', value: String(item.quantity) });
-    const notesField = textField('Notas (opcional)', { value: item.notes ?? '', maxlength: 255 });
+    const notesField = textField('Notas para cocina (opcional)', { value: item.notes ?? '', maxlength: 255 });
     handle.body.append(quantityField.wrap, notesField.wrap);
-    handle.body.appendChild(
-      el('p', {
-        class: 'dialog-text',
-        text: 'Disminuir un ítem ya enviado a cocina exige motivo y autorización de un administrador.',
-      }),
-    );
+
+    const diminishNeedsAuth = item.status !== 'PENDING' && item.status !== 'CANCELLED';
+    if (diminishNeedsAuth) {
+      handle.body.appendChild(
+        el('p', {
+          class: 'dialog-text',
+          text: 'Este producto ya fue enviado a preparación: reducir su cantidad exige motivo y autorización de un administrador.',
+        }),
+      );
+      const reasonField = textField('Motivo (obligatorio si reduce la cantidad)', { maxlength: 255 });
+      handle.body.appendChild(reasonField.wrap);
+      const auth = appendAuthorizationFields(handle.body, true);
+
+      const cancelBtn = el('button', { class: 'btn btn-ghost', type: 'button', text: 'Cancelar' });
+      const confirmBtn = el('button', { class: 'btn btn-primary', type: 'button', text: 'Guardar' });
+      handle.footer.append(cancelBtn, confirmBtn);
+      cancelBtn.addEventListener('click', () => handle.close());
+      confirmBtn.addEventListener('click', () => {
+        const quantity = Number(quantityField.input.value);
+        if (!Number.isInteger(quantity) || quantity < 1) {
+          quantityField.setError('La cantidad debe ser mayor o igual a 1.');
+          return;
+        }
+        quantityField.setError(null);
+        const request: UpdateOrderItemRequest = {};
+        if (quantity !== item.quantity) request.quantity = quantity;
+        const notes = notesField.input.value.trim();
+        if (notes !== (item.notes ?? '')) request.notes = notes;
+        if (quantity < item.quantity) {
+          const reason = reasonField.input.value.trim();
+          const authorizedByUserId = auth.getAuthorizedByUserId();
+          if (reason.length === 0) {
+            reasonField.setError('Indique el motivo de la reducción.');
+            return;
+          }
+          if (authorizedByUserId === -1) {
+            toast('Indique un identificador de administrador válido.', 'error');
+            return;
+          }
+          request.reason = reason;
+          if (authorizedByUserId !== undefined) request.authorizedByUserId = authorizedByUserId;
+        }
+        if (Object.keys(request).length === 0) {
+          handle.close();
+          return;
+        }
+        confirmBtn.disabled = true;
+        void updateOrderItem(order.id, item.id, request)
+          .then(() => {
+            handle.close();
+            toast('Producto actualizado.', 'success');
+            void load();
+          })
+          .catch((error: unknown) => {
+            confirmBtn.disabled = false;
+            toast(errorMessage(error), 'error');
+          });
+      });
+      return;
+    }
+
     const cancelBtn = el('button', { class: 'btn btn-ghost', type: 'button', text: 'Cancelar' });
     const confirmBtn = el('button', { class: 'btn btn-primary', type: 'button', text: 'Guardar' });
     handle.footer.append(cancelBtn, confirmBtn);
@@ -252,7 +449,7 @@ export async function renderComanda(content: HTMLElement, params: string[]): Pro
       void updateOrderItem(order.id, item.id, request)
         .then(() => {
           handle.close();
-          toast('Ítem actualizado.', 'success');
+          toast('Producto actualizado.', 'success');
           void load();
         })
         .catch((error: unknown) => {
@@ -263,33 +460,46 @@ export async function renderComanda(content: HTMLElement, params: string[]): Pro
   }
 
   function openItemCancelDialog(order: OrderDto, item: OrderItemDto): void {
-    const handle = openDialog('Anular ítem');
+    const alreadyPreparing = item.status !== 'PENDING' && item.status !== 'CANCELLED';
+    const handle = openDialog('Anular producto de la comanda');
     handle.body.appendChild(
       el('p', {
         class: 'dialog-text',
-        text: 'Si el ítem ya fue despachado, la anulación registra merma y exige motivo y autorización de un administrador.',
+        text: alreadyPreparing
+          ? 'Este producto ya fue enviado a preparación: la anulación registra la merma y exige motivo y autorización de un administrador.'
+          : 'El producto se quita de la comanda. Mientras la comanda esté en borrador esta anulación es libre.',
       }),
     );
-    const reasonField = textField('Motivo (obligatorio si ya se preparó)', { maxlength: 255 });
-    const authField = textField('ID del administrador que autoriza (si ya se preparó)', { type: 'number' });
-    handle.body.append(reasonField.wrap, authField.wrap);
+    const reasonField = textField('Motivo de la anulación', { maxlength: 255 });
+    handle.body.appendChild(reasonField.wrap);
+    const auth = appendAuthorizationFields(handle.body, alreadyPreparing);
+
     const cancelBtn = el('button', { class: 'btn btn-ghost', type: 'button', text: 'Cancelar' });
-    const confirmBtn = el('button', { class: 'btn btn-danger', type: 'button', text: 'Anular ítem' });
+    const confirmBtn = el('button', { class: 'btn btn-danger', type: 'button', text: 'Anular producto' });
     handle.footer.append(cancelBtn, confirmBtn);
     cancelBtn.addEventListener('click', () => handle.close());
     confirmBtn.addEventListener('click', () => {
       const reason = reasonField.input.value.trim();
-      const authRaw = authField.input.value.trim();
-      const authorizedByUserId = authRaw !== '' ? Number(authRaw) : undefined;
-      if (authorizedByUserId !== undefined && (!Number.isInteger(authorizedByUserId) || authorizedByUserId <= 0)) {
-        authField.setError('Indique un ID de administrador válido o déjelo vacío.');
+      const authorizedByUserId = auth.getAuthorizedByUserId();
+      if (alreadyPreparing && reason.length === 0) {
+        reasonField.setError('El motivo es obligatorio en este caso.');
+        return;
+      }
+      reasonField.setError(null);
+      if (authorizedByUserId === -1) {
+        toast('Indique un identificador de administrador válido.', 'error');
         return;
       }
       confirmBtn.disabled = true;
-      void cancelOrderItem(order.id, item.id, reason.length > 0 ? reason : undefined, authorizedByUserId)
+      void cancelOrderItem(
+        order.id,
+        item.id,
+        reason.length > 0 ? reason : undefined,
+        authorizedByUserId !== -1 ? authorizedByUserId : undefined,
+      )
         .then(() => {
           handle.close();
-          toast('Ítem anulado.', 'success');
+          toast('Producto anulado.', 'success');
           void load();
         })
         .catch((error: unknown) => {
@@ -299,29 +509,58 @@ export async function renderComanda(content: HTMLElement, params: string[]): Pro
     });
   }
 
+  /* ------------------------------ Agregar productos ------------------------------ */
+
+  interface CatalogEntry {
+    id: number;
+    name: string;
+    basePrice: number;
+    categoryId?: number;
+    isComposite: boolean;
+    available: boolean;
+    promoPrice: number | null;
+    promoName: string | null;
+  }
+
   function renderAddItemForm(order: OrderDto): void {
-    region.appendChild(el('h2', { class: 'page-title', text: 'Agregar ítem' }));
+    region.appendChild(el('h2', { class: 'section-title', text: 'Agregar productos' }));
     const form = el('form', { class: 'dialog-form', novalidate: '' });
     const productSelect = el('select', { class: 'input', id: 'comanda-product-select' });
-    form.appendChild(el('label', { for: 'comanda-product-select', text: 'Producto' }));
+    form.appendChild(el('label', { for: 'comanda-product-select', text: 'Producto del menú' }));
     form.appendChild(productSelect);
     const quantityField = textField('Cantidad', { type: 'number', value: '1' });
-    const notesField = textField('Notas (opcional)', { maxlength: 255 });
+    const notesField = textField('Notas para cocina / guarniciones (opcional)', { maxlength: 255 });
     form.append(quantityField.wrap, notesField.wrap);
-    form.appendChild(el('p', { class: 'page-subtitle', text: 'Modificadores (opcional)' }));
+    form.appendChild(el('p', { class: 'page-subtitle', text: 'Acompañamientos y extras (opcional)' }));
     const modifiersBox = el('div');
-    const addModifierBtn = el('button', { class: 'btn btn-ghost btn-sm', type: 'button', text: '+ Modificador' });
+    const addModifierBtn = el('button', { class: 'btn btn-ghost btn-sm', type: 'button', text: '+ Acompañamiento o extra' });
     form.append(modifiersBox, addModifierBtn);
-    const submitBtn = el('button', { class: 'btn btn-primary', type: 'submit', text: 'Agregar ítem' });
+    const pricePreview = el('p', { class: 'muted', 'aria-live': 'polite' });
+    form.appendChild(pricePreview);
+    const submitBtn = el('button', { class: 'btn btn-primary', type: 'submit', text: 'Agregar a la comanda' });
     form.appendChild(submitBtn);
     region.appendChild(form);
 
-    const catalog: { id: number; basePrice: number }[] = [];
-    void loadProductOptions(productSelect, catalog);
+    const catalog: CatalogEntry[] = [];
+    void loadProductOptions(productSelect, catalog, pricePreview);
+
+    productSelect.addEventListener('change', () => updatePricePreview());
+    function updatePricePreview(): void {
+      const entry = catalog.find((c) => c.id === Number(productSelect.value));
+      if (!entry) {
+        pricePreview.textContent = '';
+        return;
+      }
+      if (entry.promoPrice !== null) {
+        pricePreview.textContent = `Precio promocional vigente: ${entry.promoPrice.toFixed(2)} Bs (${entry.promoName}).`;
+      } else {
+        pricePreview.textContent = `Precio: ${entry.basePrice.toFixed(2)} Bs.`;
+      }
+    }
 
     addModifierBtn.addEventListener('click', () => {
-      const row = el('div', { class: 'toolbar' });
-      const nameField = textField('Nombre', { placeholder: 'Ej. Extra queso', maxlength: 100 });
+      const row = el('div', { class: 'toolbar toolbar-start' });
+      const nameField = textField('Nombre (ej. extra queso)', { maxlength: 100 });
       const costField = textField('Costo adicional', { type: 'number', value: '0' });
       const removeBtn = el('button', { class: 'btn btn-ghost btn-sm', type: 'button', text: 'Quitar' });
       removeBtn.addEventListener('click', () => row.remove());
@@ -331,9 +570,13 @@ export async function renderComanda(content: HTMLElement, params: string[]): Pro
 
     form.addEventListener('submit', (event) => {
       event.preventDefault();
-      const productId = Number(productSelect.value);
-      if (!Number.isInteger(productId) || productId <= 0) {
-        toast('Seleccione un producto válido.', 'error');
+      const entry = catalog.find((c) => c.id === Number(productSelect.value));
+      if (!entry || !Number.isInteger(entry.id) || entry.id <= 0) {
+        toast('Seleccione un producto del menú.', 'error');
+        return;
+      }
+      if (!entry.available) {
+        toast('Ese producto está agotado en este momento.', 'error');
         return;
       }
       const quantity = Number(quantityField.input.value);
@@ -354,24 +597,24 @@ export async function renderComanda(content: HTMLElement, params: string[]): Pro
         if (Number.isFinite(cost) && cost > 0) modifier.additionalCost = cost;
         modifiers.push(modifier);
       }
-      const request: AddOrderItemRequest = { clientUuid: newClientUuid(), productId, quantity };
-      const selectedProduct = catalog.find((entry) => entry.id === productId);
-      if (selectedProduct) request.unitPrice = selectedProduct.basePrice;
+      const request: AddOrderItemRequest = { clientUuid: newClientUuid(), productId: entry.id, quantity };
+      // Tarifa vigente: precio base o promoción programada activa hoy.
+      request.unitPrice = entry.promoPrice !== null ? entry.promoPrice : entry.basePrice;
       const notes = notesField.input.value.trim();
       if (notes.length > 0) request.notes = notes;
       if (modifiers.length > 0) request.modifiers = modifiers;
       submitBtn.disabled = true;
       void addOrderItem(order.id, request)
         .then(() => {
-          toast('Ítem agregado.', 'success');
+          toast('Producto agregado a la comanda.', 'success');
           void load();
         })
         .catch((error: unknown) => {
           submitBtn.disabled = false;
           if (isOffline(error)) {
             void enqueueItemOffline(order, request)
-              .then(() => toast('Sin conexión: ítem guardado en la cola de sincronización.', 'info'))
-              .catch(() => toast('No se pudo guardar el ítem localmente.', 'error'));
+              .then(() => toast('Sin conexión: producto guardado para sincronizar.', 'info'))
+              .catch(() => toast('No se pudo guardar el producto localmente.', 'error'));
             return;
           }
           toast(errorMessage(error), 'error');
@@ -381,31 +624,67 @@ export async function renderComanda(content: HTMLElement, params: string[]): Pro
 
   async function loadProductOptions(
     productSelect: HTMLSelectElement,
-    catalog: { id: number; basePrice: number }[],
+    catalog: CatalogEntry[],
+    pricePreview: HTMLElement,
   ): Promise<void> {
     try {
-      const products = await apiRequest<
-        { id: number; name: string; basePrice: number; isComposite: boolean }[]
-      >('/products?isActive=true');
+      const [products, promos] = await Promise.all([
+        apiRequest<
+          {
+            id: number;
+            name: string;
+            basePrice: number;
+            categoryId: number;
+            isComposite: boolean;
+            available: boolean;
+          }[]
+        >('/products?isActive=true'),
+        listPromotions({ isActive: true }).catch(() => [] as PromotionDto[]),
+      ]);
+      const now = new Date();
       for (const product of products) {
-        catalog.push({ id: product.id, basePrice: product.basePrice });
-        productSelect.appendChild(
-          el('option', {
-            value: String(product.id),
-            text: `${product.name}${product.isComposite ? ' (compuesto)' : ''} — ${product.basePrice.toFixed(2)}`,
-          }),
-        );
+        const promoHit = promotionPrice(product.basePrice, product.id, product.categoryId, promos, now);
+        catalog.push({
+          id: product.id,
+          name: product.name,
+          basePrice: product.basePrice,
+          categoryId: product.categoryId,
+          isComposite: product.isComposite,
+          available: product.available,
+          promoPrice: promoHit ? Number(promoHit.price.toFixed(2)) : null,
+          promoName: promoHit ? promoHit.promo.name : null,
+        });
+        const labelPrice = promoHit ? promoHit.price.toFixed(2) : product.basePrice.toFixed(2);
+        const option = el('option', {
+          value: String(product.id),
+          text:
+            `${product.name}${product.isComposite ? ' (preparación)' : ''} — ${labelPrice} Bs` +
+            (promoHit ? ` · ${promoHit.promo.name}` : ''),
+        });
+        if (!product.available) {
+          option.disabled = true;
+          option.textContent += ' · Agotado';
+        }
+        productSelect.appendChild(option);
       }
       if (catalog.length === 0) {
-        productSelect.appendChild(el('option', { value: '', text: 'No hay productos activos' }));
+        productSelect.appendChild(el('option', { value: '', text: 'No hay productos activos en el menú' }));
+      }
+      if (catalog.length > 0) {
+        const first = catalog.find((c) => c.available) ?? catalog[0];
+        productSelect.value = String(first.id);
+        const entry = catalog.find((c) => c.id === first.id);
+        if (entry?.promoPrice) {
+          pricePreview.textContent = `Precio promocional vigente: ${entry.promoPrice.toFixed(2)} Bs (${entry.promoName}).`;
+        }
       }
     } catch (error) {
-      productSelect.appendChild(el('option', { value: '', text: 'Catálogo no disponible' }));
+      productSelect.appendChild(el('option', { value: '', text: 'Menú no disponible en este momento' }));
       if (!isOffline(error)) toast(errorMessage(error), 'error');
     }
   }
 
-  /** Sin conexión: agrega el ítem a la comanda local encolada (clave `clientUuid`). */
+  /** Sin conexión: agrega el producto a la comanda local encolada. */
   async function enqueueItemOffline(order: OrderDto, request: AddOrderItemRequest): Promise<void> {
     const now = Date.now();
     const existing = await getOfflineOrder(order.clientUuid);
@@ -447,59 +726,94 @@ export async function renderComanda(content: HTMLElement, params: string[]): Pro
     await upsertOfflineOrder(record);
   }
 
+  /* ------------------------------ Traslado y fusión ------------------------------ */
+
   function openTransferDialog(order: OrderDto): void {
-    const handle = openDialog('Trasladar comanda');
-    const targetField = textField('ID de la mesa destino', { type: 'number', placeholder: 'Ej. 7' });
-    handle.body.appendChild(targetField.wrap);
-    const targetUserField = isAdmin
-      ? textField('ID del mesonero destino (opcional, solo admin)', { type: 'number' })
-      : null;
-    if (targetUserField) handle.body.appendChild(targetUserField.wrap);
-    const cancelBtn = el('button', { class: 'btn btn-ghost', type: 'button', text: 'Cancelar' });
-    const confirmBtn = el('button', { class: 'btn btn-primary', type: 'button', text: 'Trasladar' });
-    handle.footer.append(cancelBtn, confirmBtn);
-    cancelBtn.addEventListener('click', () => handle.close());
-    confirmBtn.addEventListener('click', () => {
-      const targetTableId = Number(targetField.input.value);
-      if (!Number.isInteger(targetTableId) || targetTableId <= 0) {
-        targetField.setError('Indique el ID de la mesa destino.');
-        return;
-      }
-      targetField.setError(null);
-      const request: OrderTransferRequest = { targetTableId };
-      if (targetUserField) {
-        const targetUserId = Number(targetUserField.input.value);
-        if (targetUserField.input.value.trim() !== '' && Number.isInteger(targetUserId) && targetUserId > 0) {
-          request.targetUserId = targetUserId;
+    void listTables({ isActive: true })
+      .then((tables) => {
+        const handle = openDialog('Trasladar comanda');
+        const targetOptions = tables
+          .filter((t) => t.id !== order.tableId && (t.status === 'AVAILABLE' || t.status === 'RESERVED'))
+          .map((t) => ({ value: String(t.id), label: `${t.numberIdentifier} — ${t.sectorName}` }));
+        if (targetOptions.length === 0) {
+          handle.body.appendChild(
+            el('p', { class: 'dialog-text', text: 'No hay mesas libres para recibir esta comanda.' }),
+          );
+          const closeBtn = el('button', { class: 'btn btn-primary', type: 'button', text: 'Entendido' });
+          closeBtn.addEventListener('click', () => handle.close());
+          handle.footer.appendChild(closeBtn);
+          return;
         }
-      }
-      confirmBtn.disabled = true;
-      void transferOrder(order.id, request)
-        .then((moved) => {
-          handle.close();
-          toast(`Comanda trasladada a la mesa ${moved.tableNumberIdentifier}.`, 'success');
-          if (moved.tableId !== tableId) {
-            window.location.hash = `#/comanda/${moved.tableId}`;
-          } else {
-            void load();
+        const targetField = selectFromOptions('Mesa destino', targetOptions);
+        handle.body.appendChild(targetField.wrap);
+        let targetUserWrap: HTMLElement | null = null;
+        let targetUserInput: HTMLInputElement | HTMLSelectElement | null = null;
+        if (isAdmin) {
+          const targetUserField = textField('Mesonero destino (opcional, reasigna la custodia)', {
+            type: 'number',
+            placeholder: 'Identificador del mesonero',
+          });
+          targetUserWrap = targetUserField.wrap;
+          targetUserInput = targetUserField.input;
+          handle.body.appendChild(targetUserWrap);
+          handle.body.appendChild(
+            el('p', {
+              class: 'muted',
+              text: 'Como administrador puede reasignar la comanda a otro mesonero indicando su identificador.',
+            }),
+          );
+        }
+        const cancelBtn = el('button', { class: 'btn btn-ghost', type: 'button', text: 'Cancelar' });
+        const confirmBtn = el('button', { class: 'btn btn-primary', type: 'button', text: 'Trasladar' });
+        handle.footer.append(cancelBtn, confirmBtn);
+        cancelBtn.addEventListener('click', () => handle.close());
+        confirmBtn.addEventListener('click', () => {
+          const targetTableId = Number(targetField.input.value);
+          if (!Number.isInteger(targetTableId) || targetTableId <= 0) {
+            targetField.input.classList.add('has-error');
+            return;
           }
-        })
-        .catch((error: unknown) => {
-          confirmBtn.disabled = false;
-          toast(errorMessage(error), 'error');
+          const request: OrderTransferRequest = { targetTableId };
+          if (targetUserInput) {
+            const targetUserId = Number(targetUserInput.value);
+            if (
+              targetUserInput.value.trim() !== '' &&
+              Number.isInteger(targetUserId) &&
+              targetUserId > 0
+            ) {
+              request.targetUserId = targetUserId;
+            }
+          }
+          confirmBtn.disabled = true;
+          void transferOrder(order.id, request)
+            .then((moved) => {
+              handle.close();
+              toast(`Comanda trasladada a la mesa ${moved.tableNumberIdentifier}.`, 'success');
+              if (options.embedded) {
+                options.onClosePanel?.();
+                window.location.hash = `#/comanda/${moved.tableId}`;
+              } else {
+                window.location.hash = `#/comanda/${moved.tableId}`;
+              }
+            })
+            .catch((error: unknown) => {
+              confirmBtn.disabled = false;
+              toast(errorMessage(error), 'error');
+            });
         });
-    });
+      })
+      .catch((error: unknown) => toast(errorMessage(error), 'error'));
   }
 
   function openMergeDialog(order: OrderDto): void {
-    const handle = openDialog('Fusionar comanda aquí');
+    const handle = openDialog('Fusionar otra comanda aquí');
     handle.body.appendChild(
       el('p', {
         class: 'dialog-text',
-        text: 'Los ítems de la comanda origen se suman a esta comanda; la comanda origen queda anulada.',
+        text: 'Los productos de la comanda de origen se suman a esta mesa; la comanda de origen queda anulada.',
       }),
     );
-    const sourceField = textField('ID de la comanda origen', { type: 'number', placeholder: 'Ej. 12' });
+    const sourceField = textField('Número de la comanda de origen', { type: 'number', placeholder: 'Ej. 12' });
     handle.body.appendChild(sourceField.wrap);
     const cancelBtn = el('button', { class: 'btn btn-ghost', type: 'button', text: 'Cancelar' });
     const confirmBtn = el('button', { class: 'btn btn-primary', type: 'button', text: 'Fusionar' });
@@ -508,10 +822,9 @@ export async function renderComanda(content: HTMLElement, params: string[]): Pro
     confirmBtn.addEventListener('click', () => {
       const sourceOrderId = Number(sourceField.input.value);
       if (!Number.isInteger(sourceOrderId) || sourceOrderId <= 0) {
-        sourceField.setError('Indique el ID de la comanda origen.');
+        sourceField.setError('Indique el número de la comanda de origen.');
         return;
       }
-      sourceField.setError(null);
       confirmBtn.disabled = true;
       void mergeOrders(order.id, { sourceOrderId })
         .then(() => {
@@ -527,9 +840,12 @@ export async function renderComanda(content: HTMLElement, params: string[]): Pro
   }
 
   function openCancelOrderDialog(order: OrderDto): void {
-    const handle = openDialog('Anular comanda');
-    const reasonField = textField('Motivo de anulación (obligatorio)', { maxlength: 255 });
+    const handle = openDialog('Anular comanda completa');
+    const reasonField = textField('Motivo de la anulación', { maxlength: 255 });
     handle.body.appendChild(reasonField.wrap);
+    handle.body.appendChild(
+      el('p', { class: 'dialog-text', text: 'La mesa queda libre y los productos ya preparados se registran como merma.' }),
+    );
     const cancelBtn = el('button', { class: 'btn btn-ghost', type: 'button', text: 'Cancelar' });
     const confirmBtn = el('button', { class: 'btn btn-danger', type: 'button', text: 'Anular comanda' });
     handle.footer.append(cancelBtn, confirmBtn);
@@ -540,13 +856,16 @@ export async function renderComanda(content: HTMLElement, params: string[]): Pro
         reasonField.setError('El motivo de anulación es obligatorio.');
         return;
       }
-      reasonField.setError(null);
       confirmBtn.disabled = true;
       void patchOrderStatus(order.id, { status: 'CANCELLED', reason })
         .then(() => {
           handle.close();
           toast('Comanda anulada.', 'success');
-          void load();
+          if (options.embedded && options.onClosePanel) {
+            options.onClosePanel();
+          } else {
+            void load();
+          }
         })
         .catch((error: unknown) => {
           confirmBtn.disabled = false;
@@ -559,13 +878,13 @@ export async function renderComanda(content: HTMLElement, params: string[]): Pro
 
   function renderOpenForm(): void {
     region.innerHTML = '';
-    region.appendChild(el('p', { class: 'page-subtitle', text: 'La mesa no tiene una comanda activa.' }));
+    region.appendChild(el('p', { class: 'page-subtitle', text: 'La mesa está libre: abra la comanda para atenderla.' }));
     const form = el('form', { class: 'dialog-form', novalidate: '' });
-    const dinersField = textField('Comensales', { type: 'number', value: '1' });
+    const dinersField = textField('Comensales', { type: 'number', value: '2' });
     const nameField = textField('Nombre del cliente (opcional)', { maxlength: 150 });
-    const taxIdField = textField('Identificación fiscal (opcional)', { maxlength: 30 });
+    const taxIdField = textField('Cédula / RIF del cliente (opcional)', { maxlength: 30 });
     form.append(dinersField.wrap, nameField.wrap, taxIdField.wrap);
-    const submitBtn = el('button', { class: 'btn btn-primary', type: 'submit', text: 'Abrir comanda' });
+    const submitBtn = el('button', { class: 'btn btn-primary btn-lg', type: 'submit', text: 'Abrir comanda' });
     form.appendChild(submitBtn);
     region.appendChild(form);
     form.addEventListener('submit', (event) => {
@@ -598,10 +917,10 @@ export async function renderComanda(content: HTMLElement, params: string[]): Pro
       noticeBanner('warn', 'Sin conexión: la comanda se abrirá localmente y se sincronizará cuando vuelva la red.'),
     );
     const form = el('form', { class: 'dialog-form', novalidate: '' });
-    const dinersField = textField('Comensales', { type: 'number', value: '1' });
+    const dinersField = textField('Comensales', { type: 'number', value: '2' });
     const nameField = textField('Nombre del cliente (opcional)', { maxlength: 150 });
     form.append(dinersField.wrap, nameField.wrap);
-    const submitBtn = el('button', { class: 'btn btn-primary', type: 'submit', text: 'Abrir comanda offline' });
+    const submitBtn = el('button', { class: 'btn btn-primary btn-lg', type: 'submit', text: 'Abrir comanda sin conexión' });
     form.appendChild(submitBtn);
     region.appendChild(form);
     form.addEventListener('submit', (event) => {
@@ -632,7 +951,7 @@ export async function renderComanda(content: HTMLElement, params: string[]): Pro
       };
       void upsertOfflineOrder(record)
         .then(() => {
-          toast('Comanda encolada localmente.', 'success');
+          toast('Comanda guardada localmente.', 'success');
           void load();
         })
         .catch(() => toast('No se pudo guardar la comanda localmente.', 'error'));
@@ -644,7 +963,7 @@ export async function renderComanda(content: HTMLElement, params: string[]): Pro
     region.appendChild(
       noticeBanner(
         'warn',
-        `Sin conexión: comanda local en cola (${record.items.length} ítem(s)). Estado: ${record.status}.`,
+        `Sin conexión: comanda local en cola (${record.items.length} producto(s)).`,
       ),
     );
     if (record.lastConflictMessage) {
@@ -670,17 +989,16 @@ export async function renderComanda(content: HTMLElement, params: string[]): Pro
 
     const itemsTable = el('table', { class: 'table' });
     const itemsHead = el('tr');
-    for (const title of ['Producto (id)', 'Cant.', 'P. Unit.', 'Estado', 'Notas', 'Modificadores']) {
+    for (const title of ['Producto', 'Cant.', 'P. Unit.', 'Notas', 'Acompañamientos']) {
       itemsHead.appendChild(el('th', { scope: 'col', text: title }));
     }
     itemsTable.appendChild(el('thead', {}, [itemsHead]));
     const itemsBody = el('tbody');
     for (const item of record.items) {
       const tr = el('tr');
-      tr.appendChild(el('td', { text: String(item.productId) }));
+      tr.appendChild(el('td', { text: `Producto #${item.productId}` }));
       tr.appendChild(el('td', { text: String(item.quantity) }));
       tr.appendChild(el('td', { text: item.unitPrice.toFixed(2) }));
-      tr.appendChild(el('td', { text: item.status }));
       tr.appendChild(el('td', { text: item.notes ?? '' }));
       tr.appendChild(el('td', { text: item.modifiers.map((m) => m.modifierName).join(', ') }));
       itemsBody.appendChild(tr);
@@ -689,12 +1007,12 @@ export async function renderComanda(content: HTMLElement, params: string[]): Pro
     region.appendChild(el('div', { class: 'table-wrap' }, [itemsTable]));
 
     const form = el('form', { class: 'dialog-form', novalidate: '' });
-    const productIdField = textField('ID del producto', { type: 'number' });
+    const productIdField = textField('Producto del menú (número)', { type: 'number' });
     const quantityField = textField('Cantidad', { type: 'number', value: '1' });
     const priceField = textField('Precio unitario', { type: 'number', value: '0' });
-    const notesField = textField('Notas (opcional)', { maxlength: 255 });
+    const notesField = textField('Notas para cocina (opcional)', { maxlength: 255 });
     form.append(productIdField.wrap, quantityField.wrap, priceField.wrap, notesField.wrap);
-    const submitBtn = el('button', { class: 'btn btn-primary', type: 'submit', text: 'Agregar ítem (offline)' });
+    const submitBtn = el('button', { class: 'btn btn-primary', type: 'submit', text: 'Agregar producto (sin conexión)' });
     form.appendChild(submitBtn);
     region.appendChild(form);
     form.addEventListener('submit', (event) => {
@@ -703,7 +1021,7 @@ export async function renderComanda(content: HTMLElement, params: string[]): Pro
       const quantity = Number(quantityField.input.value);
       const unitPrice = Number(priceField.input.value);
       if (!Number.isInteger(productId) || productId <= 0) {
-        productIdField.setError('Indique un ID de producto válido.');
+        productIdField.setError('Indique un número de producto válido.');
         return;
       }
       if (!Number.isInteger(quantity) || quantity < 1) {
@@ -726,10 +1044,24 @@ export async function renderComanda(content: HTMLElement, params: string[]): Pro
       record.queuedAt = now;
       void upsertOfflineOrder(record)
         .then(() => {
-          toast('Ítem agregado a la comanda local.', 'success');
+          toast('Producto agregado a la comanda local.', 'success');
           void load();
         })
-        .catch(() => toast('No se pudo guardar el ítem localmente.', 'error'));
+        .catch(() => toast('No se pudo guardar el producto localmente.', 'error'));
     });
   }
+}
+
+/** Select simple a partir de opciones ya construidas. */
+function selectFromOptions(
+  labelText: string,
+  options: readonly { value: string; label: string }[],
+): { wrap: HTMLElement; input: HTMLSelectElement } {
+  const select = el('select', { class: 'input' });
+  for (const option of options) {
+    select.appendChild(el('option', { value: option.value, text: option.label }));
+  }
+  const label = el('label', { text: labelText });
+  const wrap = el('div', { class: 'field' }, [label, select]);
+  return { wrap, input: select };
 }

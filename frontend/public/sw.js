@@ -25,7 +25,7 @@
  *    esté listo y se fuerza `clients.claim()`.
  *  - `fetch`: routing según tipo de petición (API, navegación, estáticos).
  */
-const CACHE_VERSION = 'simesa-v1'
+const CACHE_VERSION = 'simesa-v2'
 const API_PREFIX = '/api/'
 const OFFLINE_HEADERS = {
   'Content-Type': 'application/json; charset=utf-8',

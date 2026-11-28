@@ -1,7 +1,7 @@
 /**
- * Tipos (DTOs) del contrato API del Módulo 1 de SIMESA.
- * Espejo exacto de los endpoints expuestos por el backend en `/api`.
- * Fuente: docs/specs/diccionario_datos.md §2 y contrato congelado del backend.
+ * Tipos (DTOs) espejo de la API de SIMESA.
+ * Fuente de verdad: controladores y DTOs de `backend/src/main/java/...` y
+ * `docs/specs/FRONTEND_BACKEND_CONTRACT.md`.
  */
 
 /** Roles válidos del sistema (RBAC, RF-02). */
@@ -57,20 +57,24 @@ export interface UpdateUserRequest {
   active: boolean;
 }
 
-/** Áreas operativas válidas para terminales (RF-04). */
+/** Áreas operativas válidas para terminales. */
 export type AreaType = 'Sala' | 'Cocina' | 'Barra' | 'Caja';
 
 export const AREA_TYPES: readonly AreaType[] = ['Sala', 'Cocina', 'Barra', 'Caja'];
 
-/** Registro de terminal listado por GET /terminals (solo admin). */
+/** Estado real de conexión de un terminal (código en inglés; etiqueta aparte). */
+export type TerminalConnectionStatus = 'DISCONNECTED' | 'CONNECTED';
+
+/** Registro de terminal listado por GET /terminals. */
 export interface TerminalDto {
   id: number;
   code: string;
   name: string;
   areaType: AreaType;
   authorized: boolean;
-  /** Indica si la terminal está activa. */
-  active?: boolean;
+  connectionStatus: TerminalConnectionStatus;
+  /** «Conectado»/«Desconectado»; solo presentación. */
+  connectionStatusLabel: string;
   /** ISO 8601 UTC. */
   createdAt: string;
 }
@@ -90,6 +94,8 @@ export interface CreateCategoryRequest {
   name: string;
   description: string | null;
   isActive?: boolean;
+  /** Área de preparación por defecto de los productos de la categoría (≤30). */
+  destinationArea?: string | null;
 }
 
 /** Cuerpo de PUT /categories/{id}. */
@@ -97,12 +103,14 @@ export interface UpdateCategoryRequest {
   name: string;
   description: string | null;
   isActive?: boolean;
+  destinationArea?: string | null;
 }
 
-/** Producto simple de venta directa (RF-07). */
+/** Producto simple de venta directa. */
 export interface ProductSimpleDto {
   id: number;
   categoryId: number;
+  categoryName?: string;
   name: string;
   description: string | null;
   basePrice: number;
@@ -110,80 +118,91 @@ export interface ProductSimpleDto {
   stockCurrent: number;
   isActive: boolean;
   destinationArea: string;
+  /** Disponibilidad dinámica calculada por el servidor (stock e insumos). */
   available: boolean;
 }
 
-/** Cuerpo de POST /products (producto simple). */
+/** Cuerpo de POST/PUT /products (producto simple o compuesto). */
 export interface CreateProductSimpleRequest {
   categoryId: number;
   name: string;
   description: string | null;
   basePrice: number;
-  stockInitial: number;
   isComposite?: boolean;
+  stockCurrent?: number;
   destinationArea?: string;
   isActive?: boolean;
 }
 
-/** Producto compuesto (receta, RF-08). */
+/** Producto compuesto (receta). */
 export interface ProductCompositeDto {
   id: number;
   categoryId: number;
+  categoryName?: string;
   name: string;
   description: string | null;
   basePrice: number;
   isComposite: true;
+  stockCurrent?: number;
   isActive: boolean;
   destinationArea: string;
+  /** Disponibilidad dinámica calculada por el servidor (insumos de la receta). */
+  available?: boolean;
 }
 
-/** Línea de receta (RF-08). */
+/** Línea de receta. */
 export interface RecipeLineDto {
   id: number;
-  productId: number;           // producto compuesto destino
-  supplyId: number;           // insumo requerido
-  quantity: number;            // cantidad en unidad base del supply
-  unitMeasure: string;        // unidad de medida (ej. 'und', 'g', 'ml')
+  productId: number;
+  productName: string;
+  supplyId: number;
+  supplyName: string;
+  quantity: number;
 }
 
-/** Cuerpo de POST /recipes. */
+/** Cuerpo de POST/PUT /recipes. */
 export interface CreateRecipeRequest {
   productId: number;
   supplyId: number;
   quantity: number;
-  unitMeasure: string;
 }
 
 /* ------------------------------ Módulo 2: Promociones ------------------------------ */
 
-/** Promoción programada (RF-10). */
+/** Promoción programada. */
 export interface PromotionDto {
   id: number;
   name: string;
-  targetType: string;   // free-form string, no enum (product|category)
+  /** 'product' | 'category' (código libre del backend). */
+  targetType: string;
   targetId: number;
-  discountType: string; // free-form string, no enum (percentage|fixed_amount)
+  /** 'percentage' | 'fixed_amount' (código libre del backend). */
+  discountType: string;
   discountValue: number;
-  startDate: string;    // ISO date
-  endDate: string;      // ISO date
-  timeStart: string;    // HH:mm
-  timeEnd: string;      // HH:mm
-  daysOfWeek?: string;  // días de la semana para promociones recurrentes
+  /** ISO AAAA-MM-DD inclusivas. */
+  startDate: string;
+  endDate: string;
+  /** HH:mm:ss. */
+  timeStart: string;
+  timeEnd: string;
+  /** Días de la semana, p. ej. 'MON,TUE,WED' (obligatorio en el backend). */
+  daysOfWeek: string;
   isActive: boolean;
 }
 
 /** Cuerpo de POST /promotions. */
 export interface CreatePromotionRequest {
   name: string;
-  targetType: string;   // free-form string, no enum
+  targetType: string;
   targetId: number;
-  discountType: string; // free-form string, no enum
+  discountType: string;
   discountValue: number;
-  startDate: string;    // ISO date
-  endDate: string;      // ISO date
-  timeStart: string;    // HH:mm
-  timeEnd: string;      // HH:mm
-  daysOfWeek?: string;
+  startDate: string;
+  endDate: string;
+  timeStart: string;
+  timeEnd: string;
+  daysOfWeek: string;
+  isActive?: boolean;
 }
 
 /** Cuerpo de PUT /promotions/{id}. */
@@ -200,111 +219,117 @@ export interface UpdatePromotionRequest {
 
 /* ------------------------------ Módulo 2: Catálogo y Menú ------------------------------ */
 
-/** Administración de insumos y materias primas (RF-25). */
+/** Insumo o materia prima con unidades de compra/receta y factor de conversión. */
 export interface SupplyDto {
   id: number;
   code: string;
   name: string;
-  unitBase: 'g' | 'ml' | 'und';
-  unitPurchase: 'kg' | 'litros' | 'saco' | 'bulto' | string;
-  conversionFactor: number;       // factor de 1 unidad purchase → unidades base
-  unitCost: number;               // costo promedio ponderado por unidad base
-  stockCurrent: number;           // existencias en unidades base
-  minStock: number;               // stock mínimo de seguridad
+  unitBase: string;
+  unitPurchase: string;
+  conversionFactor: number;
+  unitCost: number;
+  stockCurrent: number;
+  minStock: number;
   isActive: boolean;
 }
 
-/** Cuerpo de POST /supplies. */
+/** Cuerpo de POST/PUT /supplies. */
 export interface CreateSupplyRequest {
   code: string;
   name: string;
-  unitBase: 'g' | 'ml' | 'und';
-  unitPurchase: 'kg' | 'litros' | 'saco' | 'bulto' | string;
+  unitBase: string;
+  unitPurchase: string;
   conversionFactor: number;
+  unitCost?: number;
+  stockCurrent?: number;
+  minStock?: number;
   isActive?: boolean;
 }
 
-/** Proveedor fiscal (RF-26, RF-27). */
+/** Proveedor comercial con identificación fiscal. */
 export interface SupplierDto {
   id: number;
-  taxId: string;                  // RIF / Cédula / NIT
-  name: string;                    // razón social
+  taxId: string;
+  name: string;
   phone: string | null;
   email: string | null;
   address: string | null;
   isActive: boolean;
-  unitBase: 'g' | 'ml' | 'und';
-  unitPurchase: 'kg' | 'litros' | 'saco' | 'bulto' | string;
-  conversionFactor: number;       // factor de 1 unidad purchase → unidades base
-  unitCost: number;               // costo promedio ponderado por unidad base
-  stockCurrent: number;           // existencias en unidades base
-  minStock: number;               // stock mínimo de seguridad
 }
 
-/** Cuerpo de POST /suppliers. */
+/** Cuerpo de POST/PUT /suppliers. */
 export interface CreateSupplierRequest {
   taxId: string;
   name: string;
   phone: string | null;
   email: string | null;
   address: string | null;
+  isActive?: boolean;
 }
 
-/** Ajuste de inventario / merma (RF-29). */
+/** Ajuste de inventario / merma. */
 export interface InventoryAdjustmentDto {
   id: number;
   supplyId: number;
   userId: number;
-  adjustmentType: string;   // free-form string, no enum (positive|negative)
-  quantity: number;          // en unidades base
-  reason: string;            // free-form string, no enum
+  /** 'positive' | 'negative' (código del backend). */
+  adjustmentType: string;
+  quantity: number;
+  reason: string;
   createdAt: string;
   updatedAt: string;
 }
 
-/** Línea de detalle de factura de compra (RF-27). */
+/** Línea de detalle de factura de compra. */
 export interface PurchaseDetailDto {
   id: number;
-  invoiceId: number;
+  invoiceId?: number;
   supplyId: number;
-  quantityPurchased: number;      // en unidades de compra
-  unitCost: number;               // costo unitario por unidad de compra
+  supplyName?: string;
+  quantityPurchased: number;
+  unitCost: number;
 }
 
-/** Factura de compra (RF-27). */
+/** Factura de compra con sus líneas (entrada de inventario). */
 export interface PurchaseInvoiceDto {
   id: number;
   supplierId: number;
+  supplierName?: string;
   invoiceNumber: string;
-  emissionDate: string;           // ISO date string
+  /** ISO AAAA-MM-DD. */
+  emissionDate: string;
   totalAmount: number;
   userId: number;
+  details: PurchaseDetailDto[];
   createdAt: string;
   updatedAt: string;
 }
 
-/** Request body para POST /api/purchase-invoices (RF-27). */
+/** Línea del cuerpo de POST /purchase-invoices. */
+export interface PurchaseDetailRequest {
+  supplyId: number;
+  quantityPurchased: number;
+  unitCost: number;
+}
+
+/** Request body para POST /api/purchase-invoices: detalles obligatorios (≥1). */
 export interface PurchaseInvoiceRequest {
   supplierId: number;
   invoiceNumber: string;
-  emissionDate: string;           // ISO date string
+  emissionDate: string;
   totalAmount: number;
-  details?: PurchaseDetailDto[];
+  details: PurchaseDetailRequest[];
 }
 export interface CreateTerminalRequest {
   code: string;
   name: string;
   areaType: AreaType;
-  authorized?: boolean;
-  active?: boolean;
 }
 
+/** Cuerpo de PUT /terminals/{id}: el código del dispositivo no es editable. */
 export interface UpdateTerminalRequest {
-  code?: string;
-  name?: string;
-  areaType?: AreaType;
-  authorized?: boolean;
-  active?: boolean;
+  name: string;
+  areaType: AreaType;
 }
 
 /* ------------------------------ Módulo 3: Sectores, Mesas y Comandas ------------------------------ */

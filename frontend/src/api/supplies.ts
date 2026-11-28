@@ -1,35 +1,32 @@
 import { apiRequest } from './http';
-import type {
-  SupplyDto,
-  CreateSupplyRequest,
-} from './types';
+import type { CreateSupplyRequest, SupplyDto } from './types';
 
-/** GET /api/supplies — listar insumos y materias primas. */
-export function listSupplies(
-  lowStock?: boolean,
-  isActive?: boolean
-): Promise<SupplyDto[]> {
-  const params = new URLSearchParams();
-  if (lowStock !== undefined) params.append('lowStock', String(lowStock));
-  if (isActive !== undefined) params.append('isActive', String(isActive));
-  const path = `/supplies?${params.toString()}`;
-  return apiRequest<SupplyDto[]>(path);
+export interface SupplyFilters {
+  /** `true` ⇒ solo insumos bajo su stock mínimo. */
+  lowStock?: boolean;
+  isActive?: boolean;
 }
 
-/** POST /api/supplies — registrar nuevo insumo. */
+/** GET /api/supplies — insumos y materias primas. */
+export function listSupplies(filters: SupplyFilters = {}): Promise<SupplyDto[]> {
+  const params = new URLSearchParams();
+  if (filters.lowStock !== undefined) params.append('lowStock', String(filters.lowStock));
+  if (filters.isActive !== undefined) params.append('isActive', String(filters.isActive));
+  const query = params.toString();
+  return apiRequest<SupplyDto[]>(query.length > 0 ? `/supplies?${query}` : '/supplies');
+}
+
+/** POST /api/supplies — registra un insumo. */
 export function createSupply(input: CreateSupplyRequest): Promise<SupplyDto> {
   return apiRequest<SupplyDto>('/supplies', { method: 'POST', body: input });
 }
 
-/** PUT /api/supplies/{id} — actualizar insumo. */
+/** PUT /api/supplies/{id} — actualiza un insumo. */
 export function updateSupply(id: number, input: CreateSupplyRequest): Promise<SupplyDto> {
   return apiRequest<SupplyDto>(`/supplies/${id}`, { method: 'PUT', body: input });
 }
 
-/** PUT /api/supplies/{id}/stock — actualizar stock existente. */
-export function updateSupplyStock(id: number, quantity: number, adjustmentType: string, reason?: string): Promise<SupplyDto> {
-  return apiRequest<SupplyDto>(`/supplies/${id}/stock`, {
-    method: 'PUT',
-    body: { quantity, adjustment_type: adjustmentType, reason },
-  });
+/** DELETE /api/supplies/{id} — desactiva un insumo (baja lógica). */
+export function deactivateSupply(id: number): Promise<void> {
+  return apiRequest<void>(`/supplies/${id}`, { method: 'DELETE' });
 }

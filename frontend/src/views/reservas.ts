@@ -23,34 +23,37 @@ const STATUS_BADGE: Record<ReservationStatus, string> = {
 };
 
 /**
- * Libro de Reservas (Módulo 7): creación, edición, cancelación lógica y
- * conversión de reservas a comanda (RN-R1…RN-R8). El listado se refresca por
- * polling cada 30 s (contrato §10.2.3); la auto-liberación de reservas vencidas
- * es responsabilidad del backend (RN-R4), nunca de temporizadores locales.
+ * Libro de reservas del día: creación, edición, cancelación y conversión a
+ * comanda al sentar al cliente. El listado se refresca periódicamente; la
+ * liberación automática de reservas vencidas la resuelve el servidor y este
+ * panel nunca la simula localmente. El cajero accede en modo consulta.
  */
-export async function renderReservas(content: HTMLElement): Promise<void> {
+export async function renderReservas(content: HTMLElement, options: { embedded?: boolean } = {}): Promise<void> {
   content.innerHTML = '';
-  content.appendChild(el('h1', { class: 'page-title', text: 'Libro de Reservas' }));
-  content.appendChild(
-    el('p', {
-      class: 'page-subtitle',
-      text: 'Reservas formales: creación, edición, cancelación y conversión a comanda (Módulo 7).',
-    }),
-  );
+  if (!options.embedded) {
+    content.appendChild(el('h1', { class: 'page-title', text: 'Reservas' }));
+    content.appendChild(
+      el('p', { class: 'page-subtitle', text: 'Reservas del salón: alta, edición, cancelación y sentado de clientes.' }),
+    );
+  }
 
   const user = getCurrentUser();
-  // RBAC hardened: el cajero es SOLO LECTURA en reservas (crear/editar/cancelar
-  // devuelven 403); la escritura queda exclusiva de admin y mesonero.
+  // El cajero solo consulta el libro de reservas; la escritura es de sala y
+  // administración (el servidor rechaza al cajero con «acceso denegado»).
   const canWrite = user?.role === 'admin' || user?.role === 'waiter';
   const canConvert = user?.role === 'admin' || user?.role === 'waiter';
 
   /* ------------------------------ Barras superiores ------------------------------ */
 
-  const toolbar = el('div', { class: 'toolbar' });
+  const toolbar = el('div', { class: 'toolbar toolbar-start' });
   if (canWrite) {
     const newBtn = el('button', { class: 'btn btn-primary', type: 'button', text: 'Nueva reserva' });
     newBtn.addEventListener('click', () => openReservationForm());
     toolbar.appendChild(newBtn);
+  } else {
+    toolbar.appendChild(
+      el('span', { class: 'badge badge-muted', text: 'Modo consulta: la gestión de reservas corresponde a sala' }),
+    );
   }
   content.appendChild(toolbar);
 
@@ -88,7 +91,7 @@ export async function renderReservas(content: HTMLElement): Promise<void> {
 
   function renderReservations(reservas: ReservationDto[]): void {
     region.innerHTML = '';
-    region.appendChild(el('h2', { class: 'page-title', text: 'Reservas' }));
+    region.appendChild(el('h2', { class: 'section-title', text: 'Reservas del libro' }));
     if (reservas.length === 0) {
       region.appendChild(el('p', { class: 'state-text', text: 'No hay reservas que coincidan con el filtro.' }));
       return;
@@ -257,10 +260,10 @@ function toDatetimeLocalValue(date: Date): string {
 }
 
 /**
- * Diálogo de conversión reserva → comanda (RN-R6, M3). Lo usa el Libro de
- * Reservas y también la vista del salón (botón "Sentar reserva" en mesas
- * RESERVED). Al confirmar se abre la comanda vía POST /reservations/{id}/convert;
- * la mesa pasa a OCCUPIED y la reserva a FULFILLED en el backend.
+ * Diálogo de conversión reserva → comanda («sentar cliente»). Lo usa el libro
+ * de reservas y también el mapa de mesas (mesas reservadas). Al confirmar se
+ * abre la comanda; la mesa pasa a ocupada y la reserva queda cumplida en el
+ * servidor.
  */
 export function openReservationConvertDialog(reservation: ReservationDto, onDone?: (order: OrderDto) => void): void {
   const handle = openDialog(`Sentar cliente — Mesa ${reservation.tableNumberIdentifier ?? reservation.tableId}`);

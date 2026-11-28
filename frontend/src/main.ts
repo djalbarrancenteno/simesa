@@ -5,6 +5,7 @@ import { ApiError } from './api/http';
 import { clearSession, restoreSession, setCurrentUser } from './auth/session';
 import { seedRolesIfEmpty } from './db/index';
 import { startRouter } from './router/index';
+import { startHeartbeat, stopHeartbeat } from './terminals/heartbeat';
 import { toast, updateNetworkIndicators } from './ui/dom';
 
 const appRoot = document.querySelector<HTMLDivElement>('#app');
@@ -20,16 +21,14 @@ function registerServiceWorker(): void {
       .then((registration) => {
         console.info('Service Worker de SIMESA registrado.');
 
-        // Escuchar `updatefound` para notificar al usuario cuando haya una
-        // nueva versión del SW lista para tomar control.
+        // Escuchar `updatefound` para notificar cuando haya una nueva versión
+        // lista para tomar control.
         registration?.installing?.addEventListener('statechange', () => {
           if (registration.installing?.state === 'installed') {
             if (navigator.serviceWorker.controller) {
-              // Nueva SW taking control; la app se actualizará en la próxima navegación.
-              console.info('Nueva versión de Service Worker instalada y lista para tomar control.');
+              console.info('Nueva versión de la aplicación instalada y lista.');
             } else {
-              // SW instalado pero aún sin controlador (offline primero).
-              console.info('Nueva versión de Service Worker instalada, sin controlador activo aún.');
+              console.info('Versión instalada para uso sin conexión.');
             }
           }
         });
@@ -49,7 +48,7 @@ function bindNetworkEvents(): void {
   });
   window.addEventListener('offline', () => {
     updateNetworkIndicators();
-    toast('Sin conexión: la app trabajará con los datos locales.', 'info');
+    toast('Sin conexión: la app trabajará con los datos guardados.', 'info');
   });
 }
 
@@ -58,6 +57,7 @@ function bindNetworkEvents(): void {
 function bindSessionEvents(): void {
   window.addEventListener('simesa:session-expired', () => {
     clearSession();
+    stopHeartbeat();
     toast('Su sesión expiró. Inicie sesión nuevamente.', 'error');
     if (window.location.hash !== '#/login') window.location.hash = '#/login';
   });
@@ -70,7 +70,7 @@ async function bootstrap(): Promise<void> {
   bindNetworkEvents();
   bindSessionEvents();
 
-  // Espejo local de roles del Módulo 1 (idempotente).
+  // Espejo local del catálogo de roles (idempotente).
   try {
     await seedRolesIfEmpty();
   } catch (error) {
@@ -81,7 +81,7 @@ async function bootstrap(): Promise<void> {
   const restored = restoreSession();
 
   if (restored) {
-    // Refresca la sesión contra el backend (RF-01/RF-05) para validar el token.
+    // Refresca la sesión contra el servidor para validar el token vigente.
     try {
       const session = await getSessionRequest();
       setCurrentUser(session.user);
@@ -94,6 +94,8 @@ async function bootstrap(): Promise<void> {
   }
 
   updateNetworkIndicators();
+  // Latido del terminal configurado en este dispositivo (si lo hay).
+  startHeartbeat();
   startRouter(appRoot!);
 }
 

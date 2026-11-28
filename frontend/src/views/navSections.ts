@@ -1,95 +1,81 @@
 import type { Role } from '../api/types';
 
-/** Estado de una sección dentro del Módulo 1. */
-export type SectionStatus = 'available' | 'planned';
-
-export interface NavSection {
-  section: string;
+/**
+ * Áreas operativas de la aplicación y su identidad de color (wireframes).
+ * Cada rol ve solo las áreas que le corresponden y entra directamente a la
+ * pantalla de su operación: Atención (mesonero y administrador), Monitor de
+ * Cocina (cocina), Caja (cajero y administrador), Inventario y Compras y
+ * Administración (administrador).
+ */
+export interface NavArea {
+  /** Clave estable de la ruta (`#/salon` ⇒ `salon`). */
+  key: string;
+  /** Nombre comercial del área. */
   label: string;
   href: string;
+  /** Color de identidad del área. */
+  color: string;
+  /** Superficie clara del área (fondos de tarjetas). */
+  surface: string;
   roles: readonly Role[];
-  status: SectionStatus;
-  description: string;
 }
 
-/**
- * Catálogo de secciones y su disponibilidad en el Módulo 1:
- *  - Panel, Usuarios y Terminales: entregados en esta fase.
- *  - Salón, Cocina (KDS) y Caja: módulos futuros (3, 4 y 5) que se muestran
- *    como "Módulo en desarrollo"; NO se simula su funcionalidad.
- * El menú se segmenta por rol (RBAC, RF-02).
- */
-export const NAV_SECTIONS: readonly NavSection[] = [
+export const NAV_AREAS: readonly NavArea[] = [
   {
-    section: 'panel',
-    label: 'Panel',
-    href: '#/panel',
-    roles: ['admin', 'waiter', 'kitchen', 'cashier'],
-    status: 'available',
-    description: 'Identidad, estado de sesión y acceso a las secciones de su rol.',
-  },
-  {
-    section: 'usuarios',
-    label: 'Usuarios',
-    href: '#/usuarios',
-    roles: ['admin'],
-    status: 'available',
-    description: 'Gestión de cuentas, roles y control de acceso (RF-03).',
-  },
-  {
-    section: 'terminales',
-    label: 'Terminales',
-    href: '#/terminales',
-    roles: ['admin'],
-    status: 'available',
-    description: 'Registro, autorización y baja de dispositivos por área (RF-04).',
-  },
-  {
-    section: 'salon',
-    label: 'Salón',
+    key: 'salon',
+    label: 'Atención',
     href: '#/salon',
-    roles: ['admin', 'waiter'],
-    status: 'available',
-    description: 'Sectores, mesas, comandas y sincronización offline (Módulo 3).',
-  },
-  {
-    section: 'reservas',
-    label: 'Reservas',
-    href: '#/reservas',
+    color: '#4DA6FF',
+    surface: '#EBF5FF',
     roles: ['admin', 'waiter', 'cashier'],
-    status: 'available',
-    description: 'Libro de reservas: creación, edición, cancelación y conversión a comanda (Módulo 7).',
   },
   {
-    section: 'cocina',
-    label: 'Cocina (KDS)',
+    key: 'kds',
+    label: 'Cocina',
     href: '#/kds',
+    color: '#FFD54F',
+    surface: '#FFFDF0',
     roles: ['admin', 'kitchen'],
-    status: 'available',
-    description: 'Pantalla KDS: cola de despacho por área de preparación (Módulo 4).',
   },
   {
-    section: 'caja',
+    key: 'caja',
     label: 'Caja',
     href: '#/caja',
+    color: '#FF7F11',
+    surface: '#FFF4E6',
     roles: ['admin', 'cashier'],
-    status: 'available',
-    description: 'Turnos de caja, cobros multimoneda y facturación (Módulo 5).',
   },
   {
-    section: 'reportes',
-    label: 'Reportes',
-    href: '#/reportes',
+    key: 'inventario',
+    label: 'Inventario y Compras',
+    href: '#/inventario',
+    color: '#4CAF50',
+    surface: '#EEF7EF',
     roles: ['admin'],
-    status: 'available',
-    description: 'Balance de caja, reporte operativo y exportación CSV/XLSX (Módulo 6).',
   },
   {
-    section: 'configuracion',
-    label: 'Configuración',
-    href: '#/configuracion',
+    key: 'administracion',
+    label: 'Administración',
+    href: '#/administracion',
+    color: '#78828C',
+    surface: '#F1F3F5',
     roles: ['admin'],
-    status: 'available',
-    description: 'Identidad fiscal, tasa BCV, IVA/IGTF y logotipo institucional (Módulo 6).',
   },
 ];
+
+/** Áreas visibles para un rol, en el orden del catálogo. */
+export function areasForRole(role: Role): NavArea[] {
+  return NAV_AREAS.filter((area) => area.roles.includes(role));
+}
+
+/** Pantalla de entrada directa de cada rol tras iniciar sesión. */
+export function homeHashForRole(role: Role): string {
+  switch (role) {
+    case 'kitchen':
+      return '#/kds';
+    case 'cashier':
+      return '#/caja';
+    default:
+      return '#/salon';
+  }
+}

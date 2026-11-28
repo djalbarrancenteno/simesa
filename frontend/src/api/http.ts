@@ -70,7 +70,7 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
   let token: string | null = null;
   if (isTest) {
     token = getToken();
-    if (!token) token = 'test-jwt-token-for-vitest';
+    if (!token) token = 'test-token-for-vitest';
   } else {
     // Entorno browser (desarrollo): obtener token real
     token = getToken();
@@ -143,7 +143,7 @@ export async function apiFetchRaw(path: string, options: RawRequestOptions = {})
   let token: string | null = null;
   if (isTest) {
     token = getToken();
-    if (!token) token = 'test-jwt-token-for-vitest';
+    if (!token) token = 'test-token-for-vitest';
   } else {
     token = getToken();
   }

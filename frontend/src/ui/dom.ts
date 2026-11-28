@@ -1,4 +1,5 @@
 import { errorMessage, isOffline } from '../api/http';
+import { listKdsPendingActions, listPendingSyncOrders } from '../db';
 
 export { errorMessage, isOffline };
 
@@ -74,15 +75,45 @@ export function noticeBanner(kind: 'warn' | 'info', message: string): HTMLElemen
 
 /* --------------------------- Indicador de red --------------------------- */
 
-/** Actualiza todos los indicadores Online/Offline presentes en la página. */
+/**
+ * Actualiza todos los indicadores Online/Offline presentes en la página.
+ * Añade el conteo de operaciones pendientes de sincronizar (comandas y
+ * despachos guardados localmente) cuando el dispositivo está sin conexión.
+ */
 export function updateNetworkIndicators(): void {
   const online = window.navigator.onLine;
-  document.querySelectorAll<HTMLElement>('[data-network-indicator]').forEach((node) => {
-    node.textContent = online ? 'En línea' : 'Sin conexión';
+  const nodes = document.querySelectorAll<HTMLElement>('[data-network-indicator]');
+  nodes.forEach((node) => {
+    node.textContent = online ? 'En línea' : 'Modo sin conexión';
     node.classList.toggle('is-online', online);
     node.classList.toggle('is-offline', !online);
-    node.setAttribute('title', online ? 'Conexión activa al servidor' : 'Sin conexión: la app usa datos locales');
+    node.setAttribute(
+      'title',
+      online ? 'Conexión activa al servidor' : 'Sin conexión: la app usa datos guardados localmente',
+    );
+    node.removeAttribute('data-pending-count');
   });
+  if (online && nodes.length > 0) {
+    void countPendingOffline()
+      .then((pending) => {
+        if (pending > 0) {
+          nodes.forEach((node) => {
+            node.textContent = `En línea · ${pending} pendiente(s)`;
+            node.setAttribute('data-pending-count', String(pending));
+          });
+        }
+      })
+      .catch(() => undefined);
+  }
+}
+
+/** Total de operaciones guardadas localmente esperando sincronización. */
+async function countPendingOffline(): Promise<number> {
+  const [orders, actions] = await Promise.all([
+    listPendingSyncOrders().catch(() => []),
+    listKdsPendingActions().catch(() => []),
+  ]);
+  return orders.length + actions.length;
 }
 
 /** Crea un indicador de estado de red (Online/Offline). */
@@ -91,7 +122,7 @@ export function networkIndicator(): HTMLElement {
     class: 'net-badge',
     'data-network-indicator': '',
     'aria-live': 'polite',
-    text: window.navigator.onLine ? 'En línea' : 'Sin conexión',
+    text: window.navigator.onLine ? 'En línea' : 'Modo sin conexión',
   });
   if (!window.navigator.onLine) node.classList.add('is-offline');
   else node.classList.add('is-online');

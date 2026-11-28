@@ -100,3 +100,37 @@ export function confirmDialog(options: ConfirmOptions): Promise<boolean> {
     handle.dialog.addEventListener('close', () => settle(false));
   });
 }
+
+export interface AlertOptions {
+  title: string;
+  message: string;
+  confirmLabel?: string;
+  /** Estilo del aviso (`danger` para bloqueos operativos). */
+  danger?: boolean;
+}
+
+/** Diálogo informativo de un solo botón (p. ej. bloqueos al cerrar sesión). */
+export function alertDialog(options: AlertOptions): Promise<void> {
+  return new Promise<void>((resolve) => {
+    const handle = openDialog(options.title);
+    handle.body.appendChild(el('p', { class: 'dialog-text', text: options.message }));
+    const acceptBtn = el('button', {
+      class: options.danger ? 'btn btn-danger' : 'btn btn-primary',
+      type: 'button',
+      text: options.confirmLabel ?? 'Entendido',
+    });
+    handle.footer.appendChild(acceptBtn);
+
+    let settled = false;
+    const settle = (): void => {
+      if (settled) return;
+      settled = true;
+      resolve();
+    };
+    acceptBtn.addEventListener('click', () => {
+      settle();
+      handle.close();
+    });
+    handle.dialog.addEventListener('close', settle);
+  });
+}

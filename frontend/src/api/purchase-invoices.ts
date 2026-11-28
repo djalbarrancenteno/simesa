@@ -1,49 +1,31 @@
 import { apiRequest } from './http';
-import type {
-  PurchaseInvoiceDto,
-  PurchaseDetailDto,
-  PurchaseInvoiceRequest,
-} from './types';
+import type { PurchaseInvoiceDto, PurchaseInvoiceRequest } from './types';
 
-/** GET /api/purchase-invoices — listar facturas de compra. */
-export function listPurchaseInvoices(
-  supplierId?: number
-): Promise<PurchaseInvoiceDto[]> {
+export interface PurchaseInvoiceFilters {
+  supplierId?: number;
+  userId?: number;
+  /** ISO AAAA-MM-DD inclusivas. */
+  fromDate?: string;
+  toDate?: string;
+}
+
+/** GET /api/purchase-invoices — facturas de compra con sus líneas. */
+export function listPurchaseInvoices(filters: PurchaseInvoiceFilters = {}): Promise<PurchaseInvoiceDto[]> {
   const params = new URLSearchParams();
-  if (supplierId !== undefined) params.append('supplierId', String(supplierId));
-  const path = `/purchase-invoices?${params.toString()}`;
-  return apiRequest<PurchaseInvoiceDto[]>(path);
+  if (filters.supplierId !== undefined) params.append('supplierId', String(filters.supplierId));
+  if (filters.userId !== undefined) params.append('userId', String(filters.userId));
+  if (filters.fromDate !== undefined) params.append('fromDate', filters.fromDate);
+  if (filters.toDate !== undefined) params.append('toDate', filters.toDate);
+  const query = params.toString();
+  return apiRequest<PurchaseInvoiceDto[]>(query.length > 0 ? `/purchase-invoices?${query}` : '/purchase-invoices');
 }
 
-/** POST /api/purchase-invoices — registrar nueva factura de compra. */
+/** GET /api/purchase-invoices/{id} — factura con detalle de líneas. */
+export function getPurchaseInvoice(id: number): Promise<PurchaseInvoiceDto> {
+  return apiRequest<PurchaseInvoiceDto>(`/purchase-invoices/${id}`);
+}
+
+/** POST /api/purchase-invoices — registra una compra y entra el inventario. */
 export function createPurchaseInvoice(input: PurchaseInvoiceRequest): Promise<PurchaseInvoiceDto> {
-  return apiRequest<PurchaseInvoiceDto>('/purchase-invoices', {
-    method: 'POST',
-    body: input,
-  });
-}
-
-/** GET /api/purchase-details — listar líneas de factura de compra. */
-export function listPurchaseDetails(): Promise<PurchaseDetailDto[]> {
-  return apiRequest<PurchaseDetailDto[]>('/purchase-details');
-}
-
-/** POST /api/purchase-details — agregar línea a factura de compra. */
-export function createPurchaseDetail(input: {
-  invoice_id: number;
-  supply_id: number;
-  quantity_purchased: number;
-  unit_cost: number;
-}): Promise<PurchaseDetailDto> {
-  return apiRequest<PurchaseDetailDto>('/purchase-details', {
-    method: 'POST',
-    body: input,
-  });
-}
-
-/** PUT /api/purchase-invoices/{id}/actualizar-costo — actualizar costo promedio ponderado. */
-export function updatePurchaseInvoiceCost(id: number): Promise<PurchaseInvoiceDto> {
-  return apiRequest<PurchaseInvoiceDto>(`/purchase-invoices/${id}/actualizar-costo`, {
-    method: 'PUT',
-  });
+  return apiRequest<PurchaseInvoiceDto>('/purchase-invoices', { method: 'POST', body: input });
 }
