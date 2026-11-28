@@ -16,3 +16,13 @@ Thumbs.db
 
 # Log de ejecuciÃ³n local del backend (artefacto de arranque, no se versiona)
 backend-run.log
+
+frontend/.certs/
+
+# Certificados TLS locales y artefactos de ejecución
+frontend/.certs/
+backend/server*.log
+backend/uploads/
+backend/data/
+*.mv.db
+*.trace.db
