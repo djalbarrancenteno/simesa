@@ -2,8 +2,11 @@ package com.simesa.backend.controller;
 
 import com.simesa.backend.dto.LoginRequest;
 import com.simesa.backend.dto.LoginResponse;
+import com.simesa.backend.dto.MessageResponse;
 import com.simesa.backend.dto.SessionResponse;
 import com.simesa.backend.exception.ApiException;
+import com.simesa.backend.repository.UserRepository;
+import com.simesa.backend.security.SecurityUtils;
 import com.simesa.backend.service.AuthService;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
@@ -17,6 +20,7 @@ import org.springframework.web.bind.annotation.*;
  * Endpoints:
  * - POST /api/auth/login - login público (sin @PreAuthorize, accesible a todos)
  * - GET /api/auth/session - estado de sesión (requiere autenticación)
+ * - POST /api/auth/logout - cierre explícito con validación RF-05 (requiere autenticación)
  * <p>
  * Corrección del principal de sesión (hallazgo de la FASE 2 del Módulo 3):
  * {@code JwtAuthenticationFilter} establece el principal del {@code SecurityContext}
@@ -31,9 +35,11 @@ import org.springframework.web.bind.annotation.*;
 public class AuthController {
 
     private final AuthService authService;
+    private final UserRepository userRepository;
 
-    public AuthController(AuthService authService) {
+    public AuthController(AuthService authService, UserRepository userRepository) {
         this.authService = authService;
+        this.userRepository = userRepository;
     }
 
     /**
@@ -63,5 +69,21 @@ public class AuthController {
             throw ApiException.unauthorized("No autenticado: token ausente, inválido o expirado");
         }
         return ResponseEntity.ok(authService.session(username));
+    }
+
+    /**
+     * Cierre de sesión explícito (CH-M01-05, RF-05). Resuelve el usuario del token
+     * (patrón {@code SecurityUtils} de M3+) y delega en {@code AuthService.logout},
+     * que bloquea con 409 si el usuario tiene comandas abiertas o enviadas (M3 §8.1),
+     * comandas {@code PREBILL} «en proceso de cobro sin concluir» bajo su custodia
+     * (RF-05 literal) o un turno de caja abierto sin cerrar (cierre formal previo).
+     * Respuesta 200 {@code {"message": "Sesión cerrada correctamente"}} (el cliente
+     * elimina el token localmente; el JWT caduca a las 12 h).
+     */
+    @PostMapping("/logout")
+    @PreAuthorize("isAuthenticated()")
+    public ResponseEntity<MessageResponse> logout() {
+        Integer userId = SecurityUtils.getCurrentUserId(userRepository);
+        return ResponseEntity.ok(authService.logout(userId));
     }
 }

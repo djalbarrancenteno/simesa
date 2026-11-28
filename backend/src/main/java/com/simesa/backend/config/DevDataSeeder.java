@@ -77,6 +77,10 @@ public class DevDataSeeder implements CommandLineRunner {
         // (M5 §8.2) Usuario cajero opcional para pruebas manuales de caja (patrón M3 §8.2.6).
         seedCashierUser();
 
+        // (RF-02/RNF-04) Cuentas operativas reales por rol para pruebas manuales
+        // (patrón M3 §8.2.6): mesonero y cocina. Idempotentes: no duplican ni resetean.
+        seedOperationalUsers();
+
         // (M5 §8.1) Fila única de system_config (id = 1) con defaults §8.1.
         seedSystemConfig();
 
@@ -99,6 +103,41 @@ public class DevDataSeeder implements CommandLineRunner {
                     "Cajero de Pruebas", cashierRole);
             cashier.setIsActive(true);
             userRepository.save(cashier);
+        }
+    }
+
+    /**
+     * (RF-02 / RNF-04) Cuentas operativas reales por rol para probar cada vista del
+     * sistema: {@code mesonero / mesonero123} (rol {@code waiter}, prescrito por
+     * M3 §8.2.6) y {@code cocina / cocina123} (rol {@code kitchen}). La cuenta
+     * {@code cajero / cajero123} la crea {@link #seedCashierUser()}.
+     * <p>
+     * Idempotentes con el patrón {@code createIfAbsent}: si la cuenta ya existe no se
+     * duplica ni se resetea su contraseña (a diferencia del {@code admin}, que sí se
+     * re-normaliza en cada arranque). Los roles se crean con las descripciones en
+     * español del {@code data.sql} si aún no existen.
+     */
+    private void seedOperationalUsers() {
+        Role waiterRole = roleRepository.findByName("waiter")
+                .orElseGet(() -> roleRepository.save(
+                        new Role("waiter", "Mesonero: apertura y edición de comandas en salón y atención de mesas.")
+                ));
+        Role kitchenRole = roleRepository.findByName("kitchen")
+                .orElseGet(() -> roleRepository.save(
+                        new Role("kitchen", "Cocina/Barra: visualización y preparación de pedidos en pantalla KDS.")
+                ));
+
+        if (userRepository.findByUsername("mesonero").isEmpty()) {
+            User waiter = new User("mesonero", passwordEncoder.encode("mesonero123"),
+                    "Mesonero de Pruebas", waiterRole);
+            waiter.setIsActive(true);
+            userRepository.save(waiter);
+        }
+        if (userRepository.findByUsername("cocina").isEmpty()) {
+            User kitchen = new User("cocina", passwordEncoder.encode("cocina123"),
+                    "Cocina de Pruebas", kitchenRole);
+            kitchen.setIsActive(true);
+            userRepository.save(kitchen);
         }
     }
 

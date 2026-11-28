@@ -6,6 +6,7 @@ import com.simesa.backend.dto.TerminalResponse;
 import com.simesa.backend.dto.UpdateTerminalRequest;
 import com.simesa.backend.exception.ApiException;
 import com.simesa.backend.model.Terminal;
+import com.simesa.backend.model.enums.TerminalStatus;
 import com.simesa.backend.repository.TerminalRepository;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
@@ -24,6 +25,11 @@ import java.util.Set;
  *   <li>Autorización/baja de habilitación vía {@code authorized} booleano.</li>
  *   <li>Baja definitiva con DELETE (los terminales no tienen FK entrantes).</li>
  * </ul>
+ *
+ * <p>(RF-04, 27-11-2026) Estado de conexión real: todo terminal nace
+ * {@code DISCONNECTED}; la única vía a {@code CONNECTED} es el latido autenticado
+ * {@link #heartbeat(String)} de un dispositivo real sobre un terminal autorizado.
+ * Ninguna otra operación (crear, editar, autorizar) puede conectar un terminal.</p>
  */
 @Service
 public class TerminalService {
@@ -44,7 +50,9 @@ public class TerminalService {
     }
 
     /**
-     * Registra un terminal nuevo (autorizado = false por defecto, §2.3).
+     * Registra un terminal nuevo: sin autorización y {@code DISCONNECTED}
+     * (RF-04 y §2.3: {@code is_authorized} default FALSE; la conexión solo
+     * puede originarla un dispositivo real).
      *
      * @throws ApiException 400 si el área es inválida, 409 si el código duplica
      */
@@ -61,6 +69,7 @@ public class TerminalService {
         terminal.setName(request.name());
         terminal.setAreaType(request.areaType());
         terminal.setIsAuthorized(false);
+        terminal.setConnectionStatus(TerminalStatus.DISCONNECTED);
 
         try {
             Terminal saved = terminalRepository.saveAndFlush(terminal);
@@ -106,6 +115,30 @@ public class TerminalService {
     public void deleteTerminal(Integer id) {
         Terminal terminal = findTerminal(id);
         terminalRepository.delete(terminal);
+    }
+
+    /**
+     * Latido real de dispositivo (RF-04): única vía que marca un terminal como
+     * {@code CONNECTED}. El llamador está autenticado por el JWT de su operador
+     * (filtro de seguridad + {@code @PreAuthorize("isAuthenticated()")}); el terminal
+     * debe existir y estar autorizado por el Administrador ({@code isAuthorized = true},
+     * RF-04 «registrar, autorizar y dar de baja»).
+     * <p>
+     * No existe desconexión por timeout ni por logout del operador: ninguna spec
+     * lo define y queda documentado en el contrato como decisión explícita.
+     *
+     * @throws ApiException 404 si el código no existe;
+     *                      403 si el terminal no está autorizado
+     */
+    @Transactional
+    public TerminalResponse heartbeat(String code) {
+        Terminal terminal = terminalRepository.findByCode(code)
+                .orElseThrow(() -> ApiException.notFound("Terminal no encontrado"));
+        if (!Boolean.TRUE.equals(terminal.getIsAuthorized())) {
+            throw ApiException.forbidden("El terminal no está autorizado");
+        }
+        terminal.setConnectionStatus(TerminalStatus.CONNECTED);
+        return TerminalResponse.from(terminalRepository.save(terminal));
     }
 
     private Terminal findTerminal(Integer id) {

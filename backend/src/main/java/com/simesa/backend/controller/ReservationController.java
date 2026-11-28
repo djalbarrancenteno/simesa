@@ -29,7 +29,8 @@ import java.util.List;
  * Controlador de reservas formales (Módulo 7, Fase 7.1).
  * Trazabilidad: {@code MODULO7_BACKEND_SPEC.md §4} (RBAC §3 RN-R8).
  * <p>
- * Roles (hardening RBAC 27-11-2026, matriz IEEE 830 RF-12/RF-16/RF-17):
+ * Roles (hardening RBAC 27-11-2026, RF-12/RN-R8 según
+ * {@code MODULO7_BACKEND_SPEC.md §3}, nota de ratificación):
  * consultas (GET) para los cuatro roles — el cajero es solo lectura;
  * escritura (POST/PUT/DELETE) exclusiva de admin y waiter; conversión
  * reserva→comanda (RN-R6) también exclusiva de admin y waiter.

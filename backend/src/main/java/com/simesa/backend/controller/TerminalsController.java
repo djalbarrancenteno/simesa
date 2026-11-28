@@ -4,8 +4,6 @@ import com.simesa.backend.dto.CreateTerminalRequest;
 import com.simesa.backend.dto.AuthorizationRequest;
 import com.simesa.backend.dto.TerminalResponse;
 import com.simesa.backend.dto.UpdateTerminalRequest;
-import com.simesa.backend.exception.ApiException;
-import com.simesa.backend.model.Terminal;
 import com.simesa.backend.service.TerminalService;
 import jakarta.validation.Valid;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -13,6 +11,15 @@ import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 
+/**
+ * Controlador de terminales (CH-M01-06, RF-04): registro, autorización, baja
+ * (exclusivos de admin) y latido real de dispositivo (autenticado).
+ * <p>
+ * (Limpieza 27-11-2026) Se eliminaron los métodos muertos
+ * {@code createTerminalForWaiter/Kitchen/Cashier}: handlers sin
+ * {@code @PostMapping} (inalcanzables por HTTP) que además contradecían RF-04
+ * (el registro de terminales es exclusivo del Administrador).
+ */
 @RestController
 @RequestMapping("/api/terminals")
 public class TerminalsController {
@@ -68,26 +75,15 @@ public class TerminalsController {
     }
 
     /**
-     * REGISTRAR TERMINAL PARA MESERO - Solo ROLE_WAITER (CH-M01-04 RBAC).
+     * LATIDO DE TERMINAL (RF-04): cualquier dispositivo autenticado (JWT de su
+     * operador) anuncia su presencia real. Única vía que marca un terminal como
+     * CONECTADO; requiere que el Administrador lo haya autorizado antes
+     * (403 "El terminal no está autorizado"; 404 si el código no existe).
+     * @PreAuthorize("isAuthenticated()")
      */
-    @PreAuthorize("hasAuthority('ROLE_waiter')")
-    public TerminalResponse createTerminalForWaiter(@Valid @RequestBody CreateTerminalRequest request) {
-        return terminalService.createTerminal(request);
-    }
-
-    /**
-     * REGISTRAR TERMINAL PARA COCINA - Solo ROLE_KITCHEN (CH-M01-04 RBAC).
-     */
-    @PreAuthorize("hasAuthority('ROLE_kitchen')")
-    public TerminalResponse createTerminalForKitchen(@Valid @RequestBody CreateTerminalRequest request) {
-        return terminalService.createTerminal(request);
-    }
-
-    /**
-     * REGISTRAR TERMINAL PARA CAJERO - Solo ROLE_CASHIER (CH-M01-04 RBAC).
-     */
-    @PreAuthorize("hasAuthority('ROLE_cashier')")
-    public TerminalResponse createTerminalForCashier(@Valid @RequestBody CreateTerminalRequest request) {
-        return terminalService.createTerminal(request);
+    @PostMapping("/{code}/heartbeat")
+    @PreAuthorize("isAuthenticated()")
+    public TerminalResponse heartbeat(@PathVariable String code) {
+        return terminalService.heartbeat(code);
     }
 }

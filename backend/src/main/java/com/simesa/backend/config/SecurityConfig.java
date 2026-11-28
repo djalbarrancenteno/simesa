@@ -30,6 +30,8 @@ import java.util.List;
  * <p>Reglas del contrato API congelado:</p>
  * <ul>
  *   <li>{@code POST /api/auth/login} → público.</li>
+ *   <li>{@code POST /api/terminals/{code}/heartbeat} → autenticado (RF-04: latido
+ *       real del dispositivo; única vía que marca un terminal como conectado).</li>
  *   <li>{@code /api/users/**} y {@code /api/terminals/**} → solo rol {@code admin}.</li>
  *   <li>Resto de {@code /api/**} → autenticado (token Bearer válido).</li>
  * </ul>
@@ -54,6 +56,10 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         // Contrato: login público (CH-M01-03)
                         .requestMatchers(HttpMethod.POST, "/api/auth/login").permitAll()
+                        // (RF-04) Latido de terminal: el dispositivo autenticado (JWT de su
+                        // operador) anuncia su presencia real; es la única vía que conecta un
+                        // terminal. La gestión de terminales sigue siendo exclusiva de admin.
+                        .requestMatchers(HttpMethod.POST, "/api/terminals/*/heartbeat").authenticated()
                         // Contrato: gestión de usuarios y terminales solo admin (CH-M01-04).
                         // Spring hasAuthority("ROLE_admin") checks for the "ROLE_admin" authority (convención unificada).
                         .requestMatchers("/api/users/**", "/api/terminals/**").hasAuthority("ROLE_admin")
@@ -69,10 +75,15 @@ public class SecurityConfig {
         return http.build();
     }
 
-    /** Hash unidireccional con sal bcrypt para `users.password_hash` (RNF-04). */
+    /**
+     * Hash unidireccional con sal bcrypt para `users.password_hash` (RNF-04).
+     * El factor de costo se fija explícitamente en 10, el mínimo exigido por
+     * RNF-04 («factor de costo mínimo de 10»); se verifica por reflexión en
+     * {@code SecurityConfigTest}.
+     */
     @Bean
     public PasswordEncoder passwordEncoder() {
-        return new BCryptPasswordEncoder();
+        return new BCryptPasswordEncoder(10);
     }
 
     /**

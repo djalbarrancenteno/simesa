@@ -4,6 +4,22 @@ Este documento define las reglas obligatorias de integración entre el frontend 
 
 ---
 
+## 0. Cuentas de prueba (seed)
+
+El `DevDataSeeder` (arranque del backend) garantiza de forma **idempotente** las siguientes cuentas operativas reales para probar cada rol (RF-02/RNF-04; patrón M3 §8.2.6). Todas activas, con contraseña hasheada bcrypt (factor de costo 10, RNF-04).
+
+| Usuario | Contraseña | Rol | Uso principal |
+| :--- | :--- | :--- | :--- |
+| `admin` | `admin123` | `admin` | Panel de control, parametrización, anulación de facturas (RF-35), autorización de terminales (RF-04) |
+| `mesonero` | `mesonero123` | `waiter` | Mapa de mesas, apertura/captura de comandas, precuenta (RF-21) |
+| `cajero` | `cajero123` | `cashier` | Turnos de caja, cobros mixtos, facturación (RF-23/RF-34) |
+| `cocina` | `cocina123` | `kitchen` | KDS: cola por área, `PREPARING`/`READY` (RF-20/RF-28) |
+
+* Idempotencia: `mesonero`, `cajero` y `cocina` se crean solo si no existen (patrón `createIfAbsent`); reiniciar el backend **no duplica ni resetea** sus contraseñas. El `admin` sí se re-normaliza en cada arranque (comportamiento histórico de M1).
+* Estos datos son de **desarrollo/pruebas LAN**; en producción el administrador debe desactivar o re-contraseñar todas las cuentas seed (RF-03).
+
+---
+
 ## 1. Regla de Fuente de Verdad (Source of Truth)
 
 1. **El backend Spring Boot es la fuente de verdad.** Nunca modificar DTOs, controladores ni entidades del backend para adaptarlos al frontend; el frontend se adapta al backend.
@@ -20,7 +36,7 @@ Este documento define las reglas obligatorias de integración entre el frontend 
   * IDs numéricos (`number` en TypeScript ↔ `Long` en Java).
   * Fechas ISO-8601 (`string`, ej. `"2026-11-26"` para `LocalDate` o timestamp ISO para `Instant`/`LocalDateTime`).
 * **Propiedades comunes verificadas del backend:**
-  * Estados activos: `isActive: boolean` (en terminales: `authorized: boolean`).
+  * Estados activos: `isActive: boolean` (en terminales: `authorized: boolean`, ampliado en §11 con `connectionStatus`).
   * Inventario y productos: `stockCurrent`, `minStock`, `basePrice`, `isComposite`, `destinationArea`, `unitBase`, `unitPurchase`, `conversionFactor`, `unitCost`.
   * Facturas de compra: `supplierId`, `invoiceNumber`, `emissionDate`, `totalAmount` (obligatorio en `POST`), `details: [{ supplyId, quantityPurchased, unitCost }]`.
   * Ajustes de inventario: `supplyId`, `userId` (obligatorio), `adjustmentType` (`"positive"` | `"negative"`), `quantity`, `reason`.
@@ -264,3 +280,34 @@ Antes de dar por terminado cualquier módulo o hacer commit:
 * **No enviar `reservationTime` sin zona ni comparar con `statusLabel`:** siempre ISO-8601 con zona y códigos en inglés.
 * **No enviar `tableNumberIdentifier`, `statusLabel`, `createdAt` ni `updatedAt` en requests:** son solo lectura; el servidor los resuelve.
 * **No reservar ni convertir sobre mesas inactivas/ocupadas en la UI:** el backend responde 409; ocultar la acción (Fase 7.2).
+
+---
+
+## 11. Contrato del Módulo 1 — Autenticación y Terminales (v1.1, 27-11-2026)
+
+**Fuente de verdad:** `docs/specs/diccionario_datos.md` §2.1-§2.3 y las redacciones RF-01/RF-04/RF-05/RNF-04 del documento IEEE 830. Esta sección formaliza endpoints que el frontend ya consume y el estado de conexión real de terminales (acta de completitud IEEE 830, 27-11-2026).
+
+### 11.1 Endpoints de autenticación
+
+| Método | Ruta | Roles permitidos | Notas para el frontend |
+| :--- | :--- | :--- | :--- |
+| POST | `/api/auth/login` | público | Body `{ username, password }`; 200 con `{ token, expiresAt, user }`; **401** `"Credenciales inválidas"` (no revela existencia de la cuenta, RF-01) |
+| GET | `/api/auth/session` | autenticado | `{ user, openOrders }` — `openOrders` cuenta comandas `OPEN`+`SENT` del usuario (M3 §8.1; **no** cuenta `PREBILL`) |
+| POST | `/api/auth/logout` | autenticado | **RF-05**: el backend valida antes de confirmar. **200** `{"message":"Sesión cerrada correctamente"}` si no hay bloqueos; **409** si el usuario tiene comandas `OPEN`/`SENT` (`"No se puede cerrar sesión: el usuario tiene N comandas abiertas o enviadas"`), comandas `PREBILL` por cobrar bajo su custodia (`"No se puede cerrar sesión: el usuario tiene N comandas por cobrar sin concluir"`) o un turno de caja abierto sin cerrar (`"No se puede cerrar sesión: el usuario tiene un turno de caja abierto sin cerrar"`; cierre formal del turno previo, RN-08). El cliente elimina el token localmente en cualquier caso |
+
+### 11.2 Terminales (RF-04)
+
+| Método | Ruta | Roles permitidos | Notas para el frontend |
+| :--- | :--- | :--- | :--- |
+| GET | `/api/terminals` | admin | Lista de terminales registrados (el filtro de seguridad `/api/terminals/**` es solo-admin) |
+| POST | `/api/terminals` | admin | Body `{ code, name, areaType }` (`areaType` ∈ `Sala \| Cocina \| Barra \| Caja`); **409** `"El código del terminal ya existe"`; el terminal nace `authorized = false` y `DISCONNECTED` |
+| PUT | `/api/terminals/{id}` | admin | Body `{ name, areaType }` (el código no es editable) |
+| POST | `/api/terminals/{id}/authorize` | admin | Body `{ authorized: boolean }` — habilita/deshabilita al terminal para operar transacciones (RF-04); **no** cambia su estado de conexión |
+| POST | `/api/terminals/{code}/heartbeat` | autenticado | **Única vía que conecta un terminal real** (RF-04): el dispositivo autenticado con el JWT de su operador anuncia su presencia. **404** `"Terminal no encontrado"` si el código no existe; **403** `"El terminal no está autorizado"` si el admin aún no lo habilitó; 200 con el terminal `CONNECTED` |
+
+**Serialización:** `{ id, code, name, areaType, authorized, connectionStatus, connectionStatusLabel, createdAt }`.
+
+* `connectionStatus: "DISCONNECTED" | "CONNECTED"` — código en inglés para comparar (patrón M3 §11.12); `connectionStatusLabel` («Desconectado»/«Conectado») solo para mostrar.
+* **Todo terminal inicia `DISCONNECTED`** (no hay datos seed de terminales ni flags simulados). El paso a `CONNECTED` ocurre **solo** con el latido autenticado de un dispositivo real sobre un terminal autorizado. Crear, editar o autorizar un terminal nunca lo conecta.
+* **No existe desconexión por timeout ni por logout del operador**: ninguna especificación lo define (decisión documentada del acta del 27-11-2026). Un terminal conectado permanece así hasta reinicio/borrado de la base de desarrollo.
+* Errores con cuerpo uniforme `{ "error": "mensaje en español" }`: mostrar el mensaje tal cual.

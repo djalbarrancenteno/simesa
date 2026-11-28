@@ -6,7 +6,9 @@ import com.simesa.backend.dto.SessionResponse;
 import com.simesa.backend.exception.ApiException;
 import com.simesa.backend.model.Role;
 import com.simesa.backend.model.User;
+import com.simesa.backend.model.enums.CashShiftStatus;
 import com.simesa.backend.model.enums.OrderStatus;
+import com.simesa.backend.repository.CashShiftRepository;
 import com.simesa.backend.repository.CustomerOrderRepository;
 import com.simesa.backend.repository.UserRepository;
 import com.simesa.backend.security.JwtService;
@@ -29,6 +31,10 @@ import static org.mockito.Mockito.*;
 
 /**
  * Pruebas unitarias para AuthService (CH-M01-03, RF-01, RF-05, CH-M01-05), sin contexto Spring.
+ * <p>
+ * (RF-05, 27-11-2026) Las guardas de logout se prueban por separado: comandas
+ * abiertas/enviadas (M3 §8.1), comandas PREBILL «en proceso de cobro sin concluir»
+ * (RF-05 literal) y turno de caja abierto sin cerrar (cierre formal previo, RN-08).
  */
 @ExtendWith(MockitoExtension.class)
 class AuthServiceTest {
@@ -44,6 +50,9 @@ class AuthServiceTest {
 
     @Mock
     private CustomerOrderRepository orderRepository;
+
+    @Mock
+    private CashShiftRepository cashShiftRepository;
 
     @InjectMocks
     private AuthService authService;
@@ -150,16 +159,20 @@ class AuthServiceTest {
     }
 
     @Test
-    @DisplayName("CH-M01-05: logout sin comandas abiertas confirma cierre")
+    @DisplayName("CH-M01-05: logout sin comandas ni turno abierto confirma cierre")
     void testLogoutWithoutOpenOrders() {
         when(orderRepository.countByUserIdAndStatusIn(1, List.of(OrderStatus.OPEN, OrderStatus.SENT)))
                 .thenReturn(0L);
+        when(orderRepository.countByUserIdAndStatusIn(1, List.of(OrderStatus.PREBILL)))
+                .thenReturn(0L);
+        when(cashShiftRepository.existsByUserIdAndStatus(1, CashShiftStatus.OPEN))
+                .thenReturn(false);
 
         assertEquals("Sesión cerrada correctamente", authService.logout(1).message());
     }
 
     @Test
-    @DisplayName("CH-M01-05: logout con comandas abiertas responde 409")
+    @DisplayName("CH-M01-05: logout con comandas abiertas o enviadas responde 409 (M3 §8.1)")
     void testLogoutWithOpenOrders() {
         when(orderRepository.countByUserIdAndStatusIn(1, List.of(OrderStatus.OPEN, OrderStatus.SENT)))
                 .thenReturn(2L);
@@ -168,5 +181,53 @@ class AuthServiceTest {
 
         assertEquals(409, error.getStatus().value());
         assertTrue(error.getMessage().contains("2 comandas abiertas"));
+        // La guarda de M3 aborta antes de evaluar precuenta o caja.
+        verifyNoInteractions(cashShiftRepository);
+    }
+
+    @Test
+    @DisplayName("RF-05: logout con comanda PREBILL por cobrar responde 409")
+    void testLogoutWithPrebillOrder() {
+        when(orderRepository.countByUserIdAndStatusIn(1, List.of(OrderStatus.OPEN, OrderStatus.SENT)))
+                .thenReturn(0L);
+        when(orderRepository.countByUserIdAndStatusIn(1, List.of(OrderStatus.PREBILL)))
+                .thenReturn(1L);
+
+        ApiException error = assertThrows(ApiException.class, () -> authService.logout(1));
+
+        assertEquals(409, error.getStatus().value());
+        assertEquals("No se puede cerrar sesión: el usuario tiene 1 comandas por cobrar sin concluir",
+                error.getMessage());
+        verifyNoInteractions(cashShiftRepository);
+    }
+
+    @Test
+    @DisplayName("RF-05/RN-08: logout con turno de caja abierto responde 409 (cierre formal previo)")
+    void testLogoutWithOpenCashShift() {
+        when(orderRepository.countByUserIdAndStatusIn(1, List.of(OrderStatus.OPEN, OrderStatus.SENT)))
+                .thenReturn(0L);
+        when(orderRepository.countByUserIdAndStatusIn(1, List.of(OrderStatus.PREBILL)))
+                .thenReturn(0L);
+        when(cashShiftRepository.existsByUserIdAndStatus(1, CashShiftStatus.OPEN))
+                .thenReturn(true);
+
+        ApiException error = assertThrows(ApiException.class, () -> authService.logout(1));
+
+        assertEquals(409, error.getStatus().value());
+        assertEquals("No se puede cerrar sesión: el usuario tiene un turno de caja abierto sin cerrar",
+                error.getMessage());
+    }
+
+    @Test
+    @DisplayName("RF-05/RN-08: logout tras el cierre formal del turno confirma cierre")
+    void testLogoutAfterCashShiftClosed() {
+        when(orderRepository.countByUserIdAndStatusIn(1, List.of(OrderStatus.OPEN, OrderStatus.SENT)))
+                .thenReturn(0L);
+        when(orderRepository.countByUserIdAndStatusIn(1, List.of(OrderStatus.PREBILL)))
+                .thenReturn(0L);
+        when(cashShiftRepository.existsByUserIdAndStatus(1, CashShiftStatus.OPEN))
+                .thenReturn(false);
+
+        assertEquals("Sesión cerrada correctamente", authService.logout(1).message());
     }
 }

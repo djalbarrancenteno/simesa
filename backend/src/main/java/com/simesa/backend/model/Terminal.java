@@ -1,11 +1,13 @@
 package com.simesa.backend.model;
 
+import com.simesa.backend.model.enums.TerminalStatus;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
-import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 
@@ -17,6 +19,10 @@ import java.time.ZoneOffset;
  * Ahora extiende Auditable para campos UTC consistentes y resolución de conflictos (CH-M01-02).
  * El campo created_at heredado de Auditable mantiene el mismo comportamiento @PrePersist.
  * Se elimina el @PrePersis propio para evitar conflictos con la jerarquía @MappedSuperclass.
+ * <p>
+ * (RF-04, 27-11-2026) {@code connectionStatus} marca la conexión REAL del dispositivo:
+ * por defecto {@code DISCONNECTED}; a {@code CONNECTED} solo se pasa con el latido
+ * autenticado de un dispositivo ({@code TerminalService.heartbeat}).
  */
 @Entity
 @Table(
@@ -51,6 +57,20 @@ public class Terminal extends Auditable {
     /** Estado de autorización para operar transacciones en el sistema (default FALSE). */
     @Column(name = "is_authorized", nullable = false)
     private Boolean isAuthorized = false;
+
+    /**
+     * Estado de conexión del dispositivo (RF-04): todo terminal inicia
+     * {@code DISCONNECTED} y solo pasa a {@code CONNECTED} mediante el latido
+     * autenticado real de un dispositivo ({@code POST /api/terminals/{code}/heartbeat}).
+     * No existe desconexión por timeout/logout porque ninguna spec la define.
+     * <p>
+     * La columna admite {@code NULL} solo por la migración {@code ddl-auto=update}
+     * de filas preexistentes; el getter defensivo las normaliza a
+     * {@code DISCONNECTED} (ningún terminal preexistente queda «conectado»).
+     */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "connection_status")
+    private TerminalStatus connectionStatus = TerminalStatus.DISCONNECTED;
 
     /** Marca de tiempo UTC de registro del terminal (heredado de Auditable). */
     // createdAt heredado de Auditable - NO duplicar
@@ -103,5 +123,17 @@ public class Terminal extends Auditable {
 
     public void setIsAuthorized(Boolean isAuthorized) {
         this.isAuthorized = isAuthorized;
+    }
+
+    /**
+     * Estado de conexión (normalizado): filas migradas con {@code NULL} se leen
+     * como {@code DISCONNECTED} — nunca como conectadas.
+     */
+    public TerminalStatus getConnectionStatus() {
+        return connectionStatus == null ? TerminalStatus.DISCONNECTED : connectionStatus;
+    }
+
+    public void setConnectionStatus(TerminalStatus connectionStatus) {
+        this.connectionStatus = connectionStatus;
     }
 }

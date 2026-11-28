@@ -15,10 +15,12 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 
+import java.lang.reflect.Method;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -26,9 +28,20 @@ import static org.mockito.Mockito.*;
 
 /**
  * Pruebas unitarias para TableController (CH-M03-01, CH-M03-02), sin MockMvc.
+ * <p>
+ * (Hardening RBAC 27-11-2026, RF-12) Se adiciona la comprobación estática de las
+ * expresiones @PreAuthorize (patrón del test de reflexión de ReservationControllerTest):
+ * el bloqueo de KITCHEN en las transiciones de mesa ({@code PATCH /{id}/status}
+ * no incluye {@code ROLE_kitchen}).
  */
 @ExtendWith(MockitoExtension.class)
 class TableControllerTest {
+
+    private static final String ALL_ROLES =
+            "hasAnyAuthority('ROLE_admin','ROLE_waiter','ROLE_kitchen','ROLE_cashier')";
+    private static final String ADMIN_ONLY = "hasAuthority('ROLE_admin')";
+    private static final String STATUS_WRITERS =
+            "hasAnyAuthority('ROLE_admin','ROLE_waiter','ROLE_cashier')";
 
     @Mock
     private TableService tableService;
@@ -123,6 +136,36 @@ class TableControllerTest {
         when(tableService.getTable(99)).thenThrow(ApiException.notFound("Mesa no encontrada"));
 
         assertThrows(ApiException.class, () -> tableController.getTable(99));
+    }
+
+    @Test
+    @DisplayName("Hardening RF-12: expresiones @PreAuthorize por endpoint (KITCHEN bloqueado en estados)")
+    void testPreAuthorizeExpressions() throws Exception {
+        Method list = TableController.class.getMethod("listTables",
+                Integer.class, TableStatus.class, Boolean.class);
+        assertEquals(ALL_ROLES, list.getAnnotation(PreAuthorize.class).value());
+
+        Method get = TableController.class.getMethod("getTable", Integer.class);
+        assertEquals(ALL_ROLES, get.getAnnotation(PreAuthorize.class).value());
+
+        Method create = TableController.class.getMethod("createTable", TableRequest.class);
+        assertEquals(ADMIN_ONLY, create.getAnnotation(PreAuthorize.class).value());
+
+        Method update = TableController.class.getMethod("updateTable",
+                Integer.class, TableRequest.class);
+        assertEquals(ADMIN_ONLY, update.getAnnotation(PreAuthorize.class).value());
+
+        Method delete = TableController.class.getMethod("deleteTable", Integer.class);
+        assertEquals(ADMIN_ONLY, delete.getAnnotation(PreAuthorize.class).value());
+
+        Method patchStatus = TableController.class.getMethod("patchStatus",
+                Integer.class, TableStatusRequest.class);
+        String expression = patchStatus.getAnnotation(PreAuthorize.class).value();
+        assertEquals(STATUS_WRITERS, expression);
+        // Bloqueo explícito del rol cocina en las transiciones de mesa (hardening RF-12):
+        // la matriz de transiciones es de sala/caja; cocina solo despacha ítems por el KDS.
+        assertFalse(expression.contains("ROLE_kitchen"),
+                "El rol KITCHEN no puede participar en transiciones de estado de mesa");
     }
 
     @org.junit.jupiter.api.AfterEach
